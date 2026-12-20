@@ -1,0 +1,129 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
+
+  --color-background: #f5f6fa;
+  --color-foreground: #0f172a;
+  --color-card: #ffffff;
+  --color-muted: #eceff5;
+  --color-muted-foreground: #5b6474;
+  --color-border: #e1e5ee;
+  --color-primary: #0f172a;
+  --color-primary-foreground: #ffffff;
+  --color-accent: #f5b400;
+  --color-accent-foreground: #1f1600;
+  --color-danger: #dc2626;
+  --color-available: #16a34a;
+  --color-maybe: #e59400;
+  --color-ring: #2563eb;
+
+  --animate-sheet-in: sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-sheet-out: sheet-out 180ms ease-in;
+  --animate-fade-in: fade-in 180ms ease-out;
+  --animate-fade-out: fade-out 150ms ease-in;
+  --animate-pop-in: pop-in 180ms ease-out;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes sheet-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
+}
+
+/* Días "tal vez": rayado además del color, para no depender solo del color. */
+.stripes-maybe {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.5) 0 3px, transparent 3px 7px);
+}
+
+/* Autocompletado de Google (web component con shadow DOM). */
+gmp-place-autocomplete {
+  width: 100%;
+  color-scheme: light;
+  border-radius: 0.75rem;
+}
+
+/* Burbuja de clúster en el mapa */
+.cluster-badge {
+  display: grid;
+  place-items: center;
+  min-width: 2.25rem;
+  height: 2.25rem;
+  padding: 0 0.5rem;
+  border-radius: 9999px;
+  background: #0f172a;
+  color: #fff;
+  font: 700 0.85rem/1 system-ui, sans-serif;
+  box-shadow:
+    0 0 0 4px rgb(15 23 42 / 0.18),
+    0 4px 10px rgb(0 0 0 / 0.25);
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

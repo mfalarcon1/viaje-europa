@@ -1,0 +1,332 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  char,
+  check,
+  date,
+  doublePrecision,
+  foreignKey,
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/*
+ * Convenciones:
+ * - Toda tabla del viaje tiene trip_id. Las FK hacia otras tablas del viaje son compuestas
+ *   (trip_id, x_id) → x(trip_id, id): la BD impide mezclar datos de dos viajes.
+ * - Días sin hora en DATE (mode 'string' → 'AAAA-MM-DD').
+ * - Votos y comentarios usan "arco exclusivo": una FK por tipo de objeto + CHECK exactamente una.
+ *   (stop_id y accommodation_id se agregan en la Fase 2.)
+ * - Un trigger (migración custom) incrementa trips.version ante cualquier cambio → sync por polling.
+ * - Dos FK usan ON DELETE SET NULL (columna), que Drizzle no sabe expresar; viven en drizzle/0001:
+ *   places.city_id (borrar una ciudad deja sus lugares sin ciudad) y wishlist_items.place_id.
+ */
+
+export const memberRole = pgEnum('member_role', ['organizer', 'member']);
+export const availabilityStatus = pgEnum('availability_status', ['available', 'maybe']);
+export const placeKind = pgEnum('place_kind', ['city', 'place']);
+export const placeCategory = pgEnum('place_category', [
+  'attraction',
+  'museum',
+  'food',
+  'nightlife',
+  'nature',
+  'shopping',
+  'event',
+  'lodging',
+  'other',
+]);
+export const voteValue = pgEnum('vote_value', ['like', 'must']);
+export const wishKind = pgEnum('wish_kind', ['city', 'place', 'activity', 'experience']);
+export const wishPriority = pgEnum('wish_priority', ['must', 'would_like', 'if_possible']);
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+export const users = pgTable('users', {
+  /** id del usuario en Neon Auth (neon_auth.user.id) */
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email'),
+  imageUrl: text('image_url'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const trips = pgTable(
+  'trips',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    description: text('description'),
+    year: smallint('year').notNull().default(2027),
+    baseCurrency: char('base_currency', { length: 3 }).notNull().default('EUR'),
+    inviteCode: text('invite_code').notNull(),
+    inviteEnabled: boolean('invite_enabled').notNull().default(true),
+    version: bigint('version', { mode: 'number' }).notNull().default(0),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('trips_invite_code_uq').on(t.inviteCode),
+    check('trips_name_chk', sql`char_length(${t.name}) between 1 and 80`),
+    check('trips_year_chk', sql`${t.year} between 2024 and 2100`),
+  ],
+);
+
+export const tripMembers = pgTable(
+  'trip_members',
+  {
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: memberRole('role').notNull().default('member'),
+    color: text('color').notNull(),
+    avatarEmoji: text('avatar_emoji'),
+    arriveFromLabel: text('arrive_from_label'),
+    arriveFromPlaceId: text('arrive_from_place_id'),
+    returnToLabel: text('return_to_label'),
+    returnToPlaceId: text('return_to_place_id'),
+    availabilityDoneAt: timestamp('availability_done_at', { withTimezone: true }),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'trip_members_pk', columns: [t.tripId, t.userId] }),
+    unique('trip_members_color_uq').on(t.tripId, t.color),
+    index('trip_members_user_idx').on(t.userId),
+  ],
+);
+
+export const availability = pgTable(
+  'availability',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id').notNull(),
+    userId: text('user_id').notNull(),
+    startDate: date('start_date', { mode: 'string' }).notNull(),
+    endDate: date('end_date', { mode: 'string' }).notNull(),
+    status: availabilityStatus('status').notNull(),
+    note: text('note'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'availability_member_fk',
+      columns: [t.tripId, t.userId],
+      foreignColumns: [tripMembers.tripId, tripMembers.userId],
+    }).onDelete('cascade'),
+    index('availability_trip_user_idx').on(t.tripId, t.userId, t.startDate),
+    check('availability_range_chk', sql`${t.endDate} >= ${t.startDate}`),
+  ],
+);
+
+export const places = pgTable(
+  'places',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    kind: placeKind('kind').notNull(),
+    category: placeCategory('category'),
+    /** Escrito por el grupo: los términos de Places no permiten guardar nombres de Google. */
+    title: text('title').notNull(),
+    note: text('note'),
+    url: text('url'),
+    photoUrl: text('photo_url'),
+    googlePlaceId: text('google_place_id'),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    /** Cuándo se obtuvieron las coordenadas desde Places (máx. 30 días). null = coordenadas propias. */
+    coordsCachedAt: timestamp('coords_cached_at', { withTimezone: true }),
+    cityId: uuid('city_id'),
+    countryCode: char('country_code', { length: 2 }),
+    timezone: text('timezone'),
+    eventStart: date('event_start', { mode: 'string' }),
+    eventEnd: date('event_end', { mode: 'string' }),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('places_trip_id_uq').on(t.tripId, t.id),
+    unique('places_trip_gplace_uq').on(t.tripId, t.googlePlaceId),
+    // FK (trip_id, city_id) → places(trip_id, id) con ON DELETE SET NULL (city_id): en drizzle/0001.
+    index('places_trip_idx').on(t.tripId),
+    index('places_city_idx').on(t.cityId),
+    index('places_coords_refresh_idx')
+      .on(t.coordsCachedAt)
+      .where(sql`${t.googlePlaceId} is not null`),
+    check(
+      'places_kind_chk',
+      sql`(${t.kind} = 'city' and ${t.category} is null and ${t.cityId} is null) or (${t.kind} = 'place' and ${t.category} is not null)`,
+    ),
+    check('places_coords_chk', sql`(${t.lat} is null) = (${t.lng} is null)`),
+    check(
+      'places_event_chk',
+      sql`(${t.eventStart} is null and ${t.eventEnd} is null) or (${t.category} = 'event' and ${t.eventStart} is not null and (${t.eventEnd} is null or ${t.eventEnd} >= ${t.eventStart}))`,
+    ),
+    check('places_title_chk', sql`char_length(${t.title}) between 1 and 120`),
+  ],
+);
+
+export const wishlistItems = pgTable(
+  'wishlist_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id').notNull(),
+    userId: text('user_id').notNull(),
+    title: text('title').notNull(),
+    kind: wishKind('kind').notNull(),
+    priority: wishPriority('priority').notNull(),
+    note: text('note'),
+    placeId: uuid('place_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'wishlist_member_fk',
+      columns: [t.tripId, t.userId],
+      foreignColumns: [tripMembers.tripId, tripMembers.userId],
+    }).onDelete('cascade'),
+    // FK (trip_id, place_id) → places(trip_id, id) con ON DELETE SET NULL (place_id): en drizzle/0001.
+    unique('wishlist_trip_id_uq').on(t.tripId, t.id),
+    index('wishlist_trip_idx').on(t.tripId),
+    check('wishlist_title_chk', sql`char_length(${t.title}) between 1 and 120`),
+  ],
+);
+
+export const wishlistPlusOnes = pgTable(
+  'wishlist_plus_ones',
+  {
+    wishId: uuid('wish_id').notNull(),
+    userId: text('user_id').notNull(),
+    tripId: uuid('trip_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'wishlist_plus_ones_pk', columns: [t.wishId, t.userId] }),
+    foreignKey({
+      name: 'plus_ones_wish_fk',
+      columns: [t.tripId, t.wishId],
+      foreignColumns: [wishlistItems.tripId, wishlistItems.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'plus_ones_member_fk',
+      columns: [t.tripId, t.userId],
+      foreignColumns: [tripMembers.tripId, tripMembers.userId],
+    }).onDelete('cascade'),
+    index('plus_ones_trip_idx').on(t.tripId),
+  ],
+);
+
+export const votes = pgTable(
+  'votes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id').notNull(),
+    userId: text('user_id').notNull(),
+    value: voteValue('value').notNull(),
+    placeId: uuid('place_id'),
+    wishId: uuid('wish_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'votes_member_fk',
+      columns: [t.tripId, t.userId],
+      foreignColumns: [tripMembers.tripId, tripMembers.userId],
+    }).onDelete('cascade'),
+    foreignKey({ name: 'votes_place_fk', columns: [t.tripId, t.placeId], foreignColumns: [places.tripId, places.id] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({
+      name: 'votes_wish_fk',
+      columns: [t.tripId, t.wishId],
+      foreignColumns: [wishlistItems.tripId, wishlistItems.id],
+    }).onDelete('cascade'),
+    unique('votes_user_place_uq').on(t.userId, t.placeId),
+    unique('votes_user_wish_uq').on(t.userId, t.wishId),
+    index('votes_trip_idx').on(t.tripId),
+    check('votes_one_target_chk', sql`num_nonnulls(${t.placeId}, ${t.wishId}) = 1`),
+  ],
+);
+
+export const comments = pgTable(
+  'comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => users.id),
+    body: text('body').notNull(),
+    placeId: uuid('place_id'),
+    wishId: uuid('wish_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({ name: 'comments_place_fk', columns: [t.tripId, t.placeId], foreignColumns: [places.tripId, places.id] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({
+      name: 'comments_wish_fk',
+      columns: [t.tripId, t.wishId],
+      foreignColumns: [wishlistItems.tripId, wishlistItems.id],
+    }).onDelete('cascade'),
+    index('comments_trip_idx').on(t.tripId),
+    check('comments_one_target_chk', sql`num_nonnulls(${t.placeId}, ${t.wishId}) = 1`),
+    check('comments_body_chk', sql`char_length(${t.body}) between 1 and 2000`),
+  ],
+);
+
+export const activityLog = pgTable(
+  'activity_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => users.id),
+    verb: text('verb').notNull(),
+    entityType: text('entity_type'),
+    entityId: uuid('entity_id'),
+    meta: jsonb('meta').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('activity_trip_created_idx').on(t.tripId, t.createdAt.desc())],
+);
+
+export type Trip = typeof trips.$inferSelect;
+export type TripMember = typeof tripMembers.$inferSelect;
+export type Place = typeof places.$inferSelect;
+export type WishlistItem = typeof wishlistItems.$inferSelect;
