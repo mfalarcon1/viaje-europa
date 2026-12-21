@@ -41,6 +41,8 @@ const MAYBE_OPACITY = 0.35;
 const MAX_ACTIVITIES = 2;
 
 const monthId = (d: ISODate) => `cal-${d.slice(0, 7)}`;
+const scrollToMonth = (d: ISODate, behavior?: ScrollBehavior) =>
+  document.getElementById(monthId(d))?.scrollIntoView({ block: 'start', behavior });
 const firstName = (name: string) => name.split(' ')[0];
 
 /**
@@ -93,7 +95,7 @@ export function CalendarScreen() {
     if (isISODate(dia) && dia >= bounds.start && dia <= bounds.end) {
       setView('month');
       setDay(dia);
-      requestAnimationFrame(() => document.getElementById(monthId(dia))?.scrollIntoView({ block: 'start' }));
+      requestAnimationFrame(() => scrollToMonth(dia));
     }
     const place = agregar ? placesById.get(agregar) : undefined;
     if (place) setForm(formForPlace(place));
@@ -115,7 +117,7 @@ export function CalendarScreen() {
     if (returnTo) {
       setDay(returnTo);
     } else if (date && view === 'month') {
-      requestAnimationFrame(() => document.getElementById(monthId(date))?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+      requestAnimationFrame(() => scrollToMonth(date, 'smooth'));
     }
   };
 
@@ -160,19 +162,22 @@ export function CalendarScreen() {
         <div className="mt-3 space-y-4">
           {months.length > 3 ? (
             <div className="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4">
+              {/* Botones y no links a #mes: el link agrega una entrada al historial que Next no maneja, y
+                  después "atrás" cambia la dirección pero no la pantalla. */}
               {months.map(({ year, month }) => (
-                <a
+                <button
                   key={`${year}-${month}`}
-                  href={`#cal-${year}-${String(month).padStart(2, '0')}`}
+                  type="button"
+                  onClick={() => scrollToMonth(makeISO(year, month, 1))}
                   className="shrink-0 rounded-full border bg-card px-3 py-1 text-[13px] capitalize text-muted-foreground hover:text-foreground"
                 >
                   {MONTHS_SHORT[month - 1]}
-                </a>
+                </button>
               ))}
             </div>
           ) : null}
           {months.map(({ year, month }) => (
-            <Card key={`${year}-${month}`} id={`cal-${year}-${String(month).padStart(2, '0')}`} className="scroll-mt-4 p-3">
+            <Card key={`${year}-${month}`} id={monthId(makeISO(year, month, 1))} className="scroll-mt-4 p-3">
               <MonthGrid
                 year={year}
                 month={month}
@@ -357,8 +362,10 @@ function DayCell({
       disabled={!inTrip}
       onClick={onOpen}
       aria-label={label}
+      // Al tocarlo solo cambia de color. En iPhone el día queda "apretado" mientras se arrastra para hacer
+      // scroll: si además se encogiera, cortaría las franjas y bandas que siguen en los días de al lado.
       className={cn(
-        'relative flex min-h-[3.75rem] min-w-0 flex-col rounded-md bg-muted/60 pb-1 text-left text-foreground transition active:scale-95',
+        'relative flex min-h-[3.75rem] min-w-0 flex-col rounded-md bg-muted/60 pb-1 text-left text-foreground transition-colors active:bg-border',
         !inTrip && 'opacity-25',
       )}
     >

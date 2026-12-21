@@ -139,14 +139,16 @@ export function MyDates() {
         )}
         {months.length > 3 && !start ? (
           <div className="scrollbar-none flex gap-1.5 overflow-x-auto">
+            {/* Botones y no links a #mes, para no ensuciar el historial (ver calendar-screen.tsx). */}
             {months.map(({ year, month }) => (
-              <a
+              <button
                 key={`${year}-${month}`}
-                href={`#mes-${year}-${month}`}
+                type="button"
+                onClick={() => document.getElementById(`mes-${year}-${month}`)?.scrollIntoView({ block: 'start' })}
                 className="shrink-0 rounded-full border bg-card px-3 py-1 text-[13px] capitalize text-muted-foreground hover:text-foreground"
               >
                 {MONTHS_SHORT[month - 1]}
-              </a>
+              </button>
             ))}
           </div>
         ) : null}
@@ -171,11 +173,11 @@ export function MyDates() {
                     aria-label={`${formatLong(d)}${s ? `, ${AVAILABILITY_LABELS[s]}` : ''}${events ? `, evento: ${events.join(', ')}` : ''}`}
                     aria-pressed={isStart}
                     className={cn(
-                      'relative aspect-square rounded-lg text-[13px] font-medium tabular-nums transition active:scale-95',
+                      'relative aspect-square rounded-lg text-[13px] font-medium tabular-nums transition-colors',
                       !inTrip && 'opacity-25',
                       s === 'available' && 'bg-available text-white',
                       s === 'maybe' && 'stripes-maybe bg-maybe text-white',
-                      !s && 'bg-muted/60 hover:bg-muted',
+                      !s && 'bg-muted/60 hover:bg-muted active:bg-border',
                       isStart && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
                     )}
                   >

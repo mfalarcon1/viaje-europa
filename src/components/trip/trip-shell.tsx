@@ -42,7 +42,9 @@ export function TripShell({ initialBundle, children }: { initialBundle: TripBund
       <div className="mx-auto flex h-dvh max-w-2xl flex-col bg-background">
         <TripHeader />
         <main className={cn('relative min-h-0 flex-1', isMap ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain')}>
-          {!isMap ? <div className="px-4 pb-8 pt-4">{children}</div> : null}
+          {/* `isolate`: sin él, Safari dibuja el calendario en más de mil capas sueltas (una o más por día) que
+              tiene que mover a la vez, y el scroll se traba. Con él, el contenido se mueve como una sola pieza. */}
+          {!isMap ? <div className="isolate px-4 pb-8 pt-4">{children}</div> : null}
           {mapMounted ? (
             <div className={cn('absolute inset-0', isMap ? 'z-10' : 'pointer-events-none invisible -z-10')} aria-hidden={!isMap}>
               <Suspense fallback={null}>
