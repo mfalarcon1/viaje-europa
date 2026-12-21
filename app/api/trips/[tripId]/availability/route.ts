@@ -1,11 +1,11 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/db';
-import { availability, trips } from '@/db/schema';
+import { availability } from '@/db/schema';
 import { diffRanges, paintRanges } from '@/domain/availability/paint';
 import type { AvailabilityRange } from '@/domain/availability/types';
-import { yearBounds } from '@/lib/dates';
 import { tripRoute } from '@/lib/server/authz';
-import { badRequest, json, notFound, parseJson } from '@/lib/server/http';
+import { json, notFound, parseJson } from '@/lib/server/http';
+import { assertWithinTrip, tripPeriodQuery } from '@/lib/server/trip-period';
 import { paintSchema } from '@/lib/server/validators';
 
 /**
@@ -17,7 +17,7 @@ export const POST = tripRoute(async (req, { tripId, user }) => {
   const input = await parseJson(req, paintSchema);
 
   const [[trip], existing] = await db.batch([
-    db.select({ year: trips.year }).from(trips).where(eq(trips.id, tripId)).limit(1),
+    tripPeriodQuery(tripId),
     db
       .select({
         id: availability.id,
@@ -29,11 +29,8 @@ export const POST = tripRoute(async (req, { tripId, user }) => {
       .from(availability)
       .where(and(eq(availability.tripId, tripId), eq(availability.userId, user.id))),
   ]);
-  if (!trip) throw notFound();
-  const { start, end } = yearBounds(trip.year);
-  if (input.startDate < start || input.endDate > end) {
-    throw badRequest(`Las fechas deben estar dentro de ${trip.year}.`);
-  }
+  // Marcar exige estar dentro del período; borrar se permite en todo el año (por si el período se acortó).
+  assertWithinTrip(input.status || !trip ? trip : { ...trip, startDate: null, endDate: null }, input.startDate, input.endDate);
 
   const before: AvailabilityRange[] = existing;
   let after = before;

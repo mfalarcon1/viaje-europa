@@ -1,11 +1,11 @@
 import 'server-only';
-import { asc, desc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import {
-  activityLog,
   availability,
   comments,
   places,
+  planItems,
   tripMembers,
   trips,
   users,
@@ -13,6 +13,7 @@ import {
   wishlistItems,
   wishlistPlusOnes,
 } from '@/db/schema';
+import { shortTime } from '@/domain/plan/plan';
 import type { Role, TripBundle } from '@/lib/types';
 import { notFound } from './http';
 
@@ -20,7 +21,7 @@ const iso = (d: Date | string | null) => (d == null ? null : d instanceof Date ?
 
 /** Todo lo que la UI del viaje necesita, en un solo viaje HTTP a Neon (db.batch). */
 export async function getTripBundle(tripId: string, userId: string): Promise<TripBundle> {
-  const [tripRows, memberRows, peopleRows, ranges, placeRows, voteRows, commentRows, wishRows, plusOneRows, activityRows] =
+  const [tripRows, memberRows, peopleRows, ranges, placeRows, voteRows, commentRows, wishRows, plusOneRows, planRows] =
     await db.batch([
       db.select().from(trips).where(eq(trips.id, tripId)).limit(1),
       db
@@ -31,11 +32,6 @@ export async function getTripBundle(tripId: string, userId: string): Promise<Tri
           role: tripMembers.role,
           color: tripMembers.color,
           avatarEmoji: tripMembers.avatarEmoji,
-          arriveFromLabel: tripMembers.arriveFromLabel,
-          arriveFromPlaceId: tripMembers.arriveFromPlaceId,
-          returnToLabel: tripMembers.returnToLabel,
-          returnToPlaceId: tripMembers.returnToPlaceId,
-          availabilityDoneAt: tripMembers.availabilityDoneAt,
           joinedAt: tripMembers.joinedAt,
         })
         .from(tripMembers)
@@ -50,7 +46,7 @@ export async function getTripBundle(tripId: string, userId: string): Promise<Tri
             select user_id from trip_members where trip_id = ${tripId}
             union select created_by from places where trip_id = ${tripId}
             union select author_id from comments where trip_id = ${tripId}
-            union select actor_id from activity_log where trip_id = ${tripId})`,
+            union select created_by from plan_items where trip_id = ${tripId})`,
         ),
       db
         .select({
@@ -88,16 +84,16 @@ export async function getTripBundle(tripId: string, userId: string): Promise<Tri
         .where(eq(wishlistPlusOnes.tripId, tripId)),
       db
         .select()
-        .from(activityLog)
-        .where(eq(activityLog.tripId, tripId))
-        .orderBy(desc(activityLog.createdAt))
-        .limit(40),
+        .from(planItems)
+        .where(eq(planItems.tripId, tripId))
+        .orderBy(asc(planItems.startDate), asc(planItems.createdAt)),
     ]);
 
   const trip = tripRows[0];
   if (!trip) throw notFound('Viaje no encontrado.');
   const me = memberRows.find((m) => m.userId === userId);
   if (!me) throw notFound('Viaje no encontrado.');
+  const isOrganizer = me.role === 'organizer';
 
   return {
     trip: {
@@ -105,8 +101,9 @@ export async function getTripBundle(tripId: string, userId: string): Promise<Tri
       name: trip.name,
       description: trip.description,
       year: trip.year,
-      baseCurrency: trip.baseCurrency,
-      inviteCode: trip.inviteCode,
+      startDate: trip.startDate,
+      endDate: trip.endDate,
+      inviteCode: isOrganizer ? trip.inviteCode : null,
       inviteEnabled: trip.inviteEnabled,
       version: Number(trip.version),
       createdBy: trip.createdBy,
@@ -115,7 +112,6 @@ export async function getTripBundle(tripId: string, userId: string): Promise<Tri
     members: memberRows.map((m) => ({
       ...m,
       role: m.role as Role,
-      availabilityDoneAt: iso(m.availabilityDoneAt),
       joinedAt: iso(m.joinedAt)!,
     })),
     people: Object.fromEntries(peopleRows.map((p) => [p.id, { name: p.name, imageUrl: p.imageUrl }])),
@@ -151,14 +147,17 @@ export async function getTripBundle(tripId: string, userId: string): Promise<Tri
       createdAt: iso(w.createdAt)!,
     })),
     plusOnes: plusOneRows,
-    activity: activityRows.map((a) => ({
-      id: a.id,
-      actorId: a.actorId,
-      verb: a.verb,
-      entityType: a.entityType,
-      entityId: a.entityId,
-      meta: (a.meta ?? {}) as Record<string, unknown>,
-      createdAt: iso(a.createdAt)!,
+    plan: planRows.map((p) => ({
+      id: p.id,
+      kind: p.kind,
+      title: p.title,
+      startDate: p.startDate,
+      endDate: p.endDate,
+      startTime: shortTime(p.startTime),
+      placeId: p.placeId,
+      note: p.note,
+      createdBy: p.createdBy,
+      createdAt: iso(p.createdAt)!,
     })),
     features: { photos: Boolean(process.env.BLOB_READ_WRITE_TOKEN) },
   };

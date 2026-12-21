@@ -1,7 +1,7 @@
-import { MyAvailability } from '@/components/dates/my-availability';
+import { MyDates } from '@/components/dates/my-availability';
 
-export const metadata = { title: 'Mis fechas' };
+export const metadata = { title: 'Tus días' };
 
 export default function MyDatesPage() {
-  return <MyAvailability />;
+  return <MyDates />;
 }

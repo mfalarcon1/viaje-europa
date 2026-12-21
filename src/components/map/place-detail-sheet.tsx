@@ -1,6 +1,7 @@
 'use client';
 
-import { CalendarDays, ExternalLink, Link2, MapPinned, Pencil, Trash2 } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ExternalLink, Link2, MapPinned, Pencil, Trash2 } from 'lucide-react';
+import Link from 'next/link';
 import { Comments } from '@/components/shared/comments';
 import { Avatar, AvatarStack } from '@/components/trip/avatar';
 import { useTrip, useTripMutation } from '@/components/trip/trip-context';
@@ -10,7 +11,8 @@ import { Badge, SectionTitle } from '@/components/ui/misc';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { api } from '@/lib/client/api';
 import { PLACE_CATEGORIES, WISH_PRIORITIES } from '@/lib/constants';
-import { formatRangeDMY, formatRelative } from '@/lib/dates';
+import { compareDestinations } from '@/domain/plan/plan';
+import { formatRangeDMY, formatRangeShort, formatRelative, formatWeekdayShort } from '@/lib/dates';
 import type { PlaceDTO, VoteValue } from '@/lib/types';
 import { cn, googleMapsUrl } from '@/lib/utils';
 
@@ -78,8 +80,9 @@ function PlaceDetail({
   onShowOnMap?: (place: PlaceDTO) => void;
   onOpenPlace: (placeId: string) => void;
 }) {
-  const { tripId, person, canModify, placesByCity, wishesByPlace, plusOnesByWish } = useTrip();
+  const { tripId, person, canModify, placesByCity, wishesByPlace, plusOnesByWish, planByPlace, colorOf } = useTrip();
   const author = person(place.createdBy);
+  const planned = [...(planByPlace.get(place.id) ?? [])].sort(compareDestinations);
   const childPlaces = place.kind === 'city' ? (placesByCity.get(place.id) ?? []) : [];
   const wishes = wishesByPlace.get(place.id) ?? [];
 
@@ -120,6 +123,42 @@ function PlaceDetail({
           <span className="truncate">{safeHost(place.url)}</span>
         </a>
       ) : null}
+
+      <section>
+        <SectionTitle>En el calendario</SectionTitle>
+        {planned.length ? (
+          <ul className="mb-3 divide-y rounded-2xl border">
+            {planned.map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={`/v/${tripId}/calendario?dia=${item.startDate}`}
+                  onClick={onClose}
+                  className="flex items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-muted/60"
+                >
+                  {item.kind === 'destination' ? (
+                    <span className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(item.title) }} aria-hidden />
+                  ) : (
+                    <span aria-hidden>📌</span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate">
+                    {item.kind === 'destination' ? 'Destino' : item.title}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {item.kind === 'destination'
+                      ? formatRangeShort(item.startDate, item.endDate)
+                      : `${formatWeekdayShort(item.startDate)}${item.startTime ? ` · ${item.startTime}` : ''}`}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <Button asChild size="sm" className="w-full">
+          <Link href={`/v/${tripId}/calendario?agregar=${place.id}`} onClick={onClose}>
+            <CalendarPlus /> {place.kind === 'city' ? 'Fijar como destino en el calendario' : 'Agregar al calendario'}
+          </Link>
+        </Button>
+      </section>
 
       <div className="flex flex-wrap gap-2">
         {place.lat != null || place.googlePlaceId ? (

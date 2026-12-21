@@ -9,10 +9,10 @@ export default function NotFound() {
       </p>
       <h1 className="mt-4 text-xl font-semibold">No encontramos esta página</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Puede que el link esté mal, que el viaje se haya eliminado o que no seas parte de él.
+        Puede que el link esté mal o que todavía no estés en el viaje.
       </p>
       <Button asChild className="mt-6">
-        <Link href="/viajes">Ir a mis viajes</Link>
+        <Link href="/">Ir al inicio</Link>
       </Button>
     </main>
   );

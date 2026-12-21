@@ -2,7 +2,7 @@
 
 import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { APIProvider } from '@vis.gl/react-google-maps';
-import { CalendarDays, ChevronLeft, Heart, Home, Map as MapIcon, Users } from 'lucide-react';
+import { CalendarDays, Heart, Home, Map as MapIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
@@ -10,7 +10,7 @@ import { MapScreen } from '@/components/map/map-screen';
 import { api } from '@/lib/client/api';
 import type { TripBundle } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { Avatar } from './avatar';
+import { AvatarStack } from './avatar';
 import { buildTripData, TripContext, tripKey, useTrip } from './trip-context';
 import { useTripSync } from './use-trip-sync';
 
@@ -64,14 +64,14 @@ export function TripShell({ initialBundle, children }: { initialBundle: TripBund
   );
 }
 
+/** Nombre del viaje y, a la derecha, las caras del grupo: tocarlas abre Grupo. */
 function TripHeader() {
-  const { bundle, me, tripId } = useTrip();
+  const { bundle, me, tripId, person } = useTrip();
   const fetching = useIsFetching({ queryKey: tripKey(tripId) }) > 0;
+  // Primero tú, después el resto en orden de llegada.
+  const faces = [me.userId, ...bundle.members.filter((m) => m.userId !== me.userId).map((m) => m.userId)].map(person);
   return (
-    <header className="sticky top-0 z-20 flex items-center gap-2 border-b bg-card/90 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur">
-      <Link href="/viajes" className="rounded-full p-2 text-muted-foreground hover:bg-muted" aria-label="Mis viajes">
-        <ChevronLeft className="size-5" />
-      </Link>
+    <header className="sticky top-0 z-20 flex items-center gap-2 border-b bg-card/90 px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur">
       <div className="min-w-0 flex-1">
         <p className="truncate text-[15px] font-semibold leading-tight">{bundle.trip.name}</p>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -83,28 +83,29 @@ function TripHeader() {
           <span className="sr-only">{fetching ? 'sincronizando' : 'al día'}</span>
         </p>
       </div>
-      <Link href="/perfil" className="rounded-full p-1" aria-label="Mi perfil">
-        <Avatar person={{ name: me.name, imageUrl: me.imageUrl, color: me.color, emoji: me.avatarEmoji }} size={30} />
+      <Link href={`/v/${tripId}/grupo`} className="-mr-1 rounded-full p-1" aria-label="Ver el grupo">
+        <AvatarStack people={faces} size={28} max={4} />
       </Link>
     </header>
   );
 }
 
 const TABS = [
-  { href: '', label: 'Inicio', icon: Home },
-  { href: '/fechas', label: 'Fechas', icon: CalendarDays },
-  { href: '/mapa', label: 'Mapa', icon: MapIcon },
-  { href: '/deseos', label: 'Deseos', icon: Heart },
-  { href: '/grupo', label: 'Grupo', icon: Users },
+  { href: '', label: 'Inicio', icon: Home, also: [] as string[] },
+  // "Marcar mis días" (/fechas) se abre desde el calendario y queda dentro de esa pestaña.
+  { href: '/calendario', label: 'Calendario', icon: CalendarDays, also: ['/fechas'] },
+  { href: '/mapa', label: 'Mapa', icon: MapIcon, also: [] },
+  { href: '/deseos', label: 'Deseos', icon: Heart, also: [] },
 ];
 
 function BottomNav({ base, pathname }: { base: string; pathname: string }) {
   return (
     <nav className="z-20 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur" aria-label="Secciones del viaje">
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-cols-4">
         {TABS.map((t) => {
           const href = `${base}${t.href}`;
-          const active = t.href === '' ? pathname === base : pathname.startsWith(href);
+          const active =
+            t.href === '' ? pathname === base : [t.href, ...t.also].some((h) => pathname.startsWith(`${base}${h}`));
           const Icon = t.icon;
           return (
             <li key={t.label}>

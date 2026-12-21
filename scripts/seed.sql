@@ -1,6 +1,7 @@
--- Viaje de demo: 5 personas, disponibilidades, ciudades, lugares, votos, comentarios y deseos.
+-- Viaje de demo: 5 personas, disponibilidades, ciudades, lugares, votos, comentarios, deseos y calendario.
 -- Es idempotente: borra y vuelve a crear el viaje de demo (los demás viajes no se tocan).
--- Para entrar: inicia sesión y únete con el código DEMO27.
+-- Pensado para una base de prueba (local o un branch de Neon), no para producción.
+-- Para entrar: inicia sesión y abre /unirse/DEMO27.
 -- Los pins de demo usan coordenadas propias (sin place_id), así que no caducan.
 
 DELETE FROM trips WHERE id = '00000000-0000-4000-8000-000000000001';
@@ -13,8 +14,8 @@ INSERT INTO users (id, name, email, image_url) VALUES
   ('demo-sofi',  'Sofía Pérez',     NULL, NULL)
 ON CONFLICT (id) DO UPDATE SET name = excluded.name;
 
-INSERT INTO trips (id, name, description, year, base_currency, invite_code, invite_enabled, created_by) VALUES
-  ('00000000-0000-4000-8000-000000000001', 'Europa 2027 (demo)', 'Viaje de ejemplo con datos ficticios para probar la app.', 2027, 'EUR', 'DEMO27', true, 'demo-cata');
+INSERT INTO trips (id, name, description, year, base_currency, invite_code, invite_enabled, start_date, end_date, created_by) VALUES
+  ('00000000-0000-4000-8000-000000000001', 'Europa 2027 (demo)', 'Viaje de ejemplo con datos ficticios para probar la app.', 2027, 'EUR', 'DEMO27', true, '2027-06-15', '2027-08-10', 'demo-cata');
 
 INSERT INTO trip_members (trip_id, user_id, role, color, avatar_emoji, arrive_from_label, return_to_label, availability_done_at, joined_at) VALUES
   ('00000000-0000-4000-8000-000000000001', 'demo-cata',  'organizer', '#1D4ED8', NULL, 'Santiago', 'Santiago', now() - interval '6 days',  now() - interval '9 days'),
@@ -97,6 +98,19 @@ INSERT INTO wishlist_plus_ones (wish_id, user_id, trip_id) VALUES
   ('00000000-0000-4000-8000-000000000303', 'demo-tomi',  '00000000-0000-4000-8000-000000000001'),
   ('00000000-0000-4000-8000-000000000305', 'demo-cata',  '00000000-0000-4000-8000-000000000001'),
   ('00000000-0000-4000-8000-000000000308', 'demo-javi',  '00000000-0000-4000-8000-000000000001');
+
+-- Calendario: destinos (rangos de días) y actividades (un día, hora opcional)
+INSERT INTO plan_items (id, trip_id, kind, title, start_date, end_date, start_time, place_id, note, created_by, created_at) VALUES
+  ('00000000-0000-4000-8000-000000000401', '00000000-0000-4000-8000-000000000001', 'destination', 'Lisboa',    '2027-07-01', '2027-07-04', NULL,       '00000000-0000-4000-8000-000000000101', NULL, 'demo-tomi',  now() - interval '2 days'),
+  ('00000000-0000-4000-8000-000000000402', '00000000-0000-4000-8000-000000000001', 'destination', 'Madrid',    '2027-07-05', '2027-07-07', NULL,       '00000000-0000-4000-8000-000000000102', NULL, 'demo-javi',  now() - interval '2 days'),
+  ('00000000-0000-4000-8000-000000000403', '00000000-0000-4000-8000-000000000001', 'destination', 'Barcelona', '2027-07-08', '2027-07-11', NULL,       '00000000-0000-4000-8000-000000000103', 'Javi se devuelve el 10', 'demo-cata',  now() - interval '1 day'),
+  ('00000000-0000-4000-8000-000000000404', '00000000-0000-4000-8000-000000000001', 'destination', 'París',     '2027-07-12', '2027-07-15', NULL,       '00000000-0000-4000-8000-000000000104', NULL, 'demo-sofi',  now() - interval '1 day'),
+  ('00000000-0000-4000-8000-000000000405', '00000000-0000-4000-8000-000000000001', 'activity',    'Torre de Belém',         '2027-07-02', '2027-07-02', '10:00', '00000000-0000-4000-8000-000000000201', 'Ir temprano', 'demo-tomi',  now() - interval '2 days'),
+  ('00000000-0000-4000-8000-000000000406', '00000000-0000-4000-8000-000000000001', 'activity',    'Pastéis de Belém',       '2027-07-02', '2027-07-02', NULL,    '00000000-0000-4000-8000-000000000202', NULL, 'demo-benja', now() - interval '2 days'),
+  ('00000000-0000-4000-8000-000000000407', '00000000-0000-4000-8000-000000000001', 'activity',    'Tren Lisboa → Madrid',   '2027-07-05', '2027-07-05', '08:15', NULL, 'Comprar pasajes con tiempo', 'demo-javi',  now() - interval '1 day'),
+  ('00000000-0000-4000-8000-000000000408', '00000000-0000-4000-8000-000000000001', 'activity',    'Museo del Prado',        '2027-07-06', '2027-07-06', '18:00', '00000000-0000-4000-8000-000000000205', 'Gratis las últimas 2 horas', 'demo-javi',  now() - interval '1 day'),
+  ('00000000-0000-4000-8000-000000000409', '00000000-0000-4000-8000-000000000001', 'activity',    'Sagrada Família',        '2027-07-09', '2027-07-09', '09:30', '00000000-0000-4000-8000-000000000207', NULL, 'demo-cata',  now() - interval '1 day'),
+  ('00000000-0000-4000-8000-000000000410', '00000000-0000-4000-8000-000000000001', 'activity',    'Museo del Louvre',       '2027-07-13', '2027-07-13', NULL,    '00000000-0000-4000-8000-000000000209', NULL, 'demo-sofi',  now() - interval '1 day');
 
 INSERT INTO activity_log (trip_id, actor_id, verb, entity_type, meta, created_at) VALUES
   ('00000000-0000-4000-8000-000000000001', 'demo-cata',  'trip.created',         'trip',  '{}', now() - interval '9 days'),

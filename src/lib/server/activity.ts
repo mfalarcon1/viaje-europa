@@ -10,7 +10,8 @@ export type ActivityVerb =
   | 'availability.done'
   | 'place.added'
   | 'comment.added'
-  | 'wish.added';
+  | 'wish.added'
+  | 'plan.added';
 
 /** Query de inserción al feed (para usar dentro de db.batch o sola). */
 export function activityInsert(

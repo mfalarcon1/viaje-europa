@@ -1,6 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
-import { CURRENCIES, MEMBER_COLORS, PLACE_CATEGORY_KEYS, WISH_KIND_KEYS, WISH_PRIORITY_KEYS } from '@/lib/constants';
+import { PLACE_CATEGORY_KEYS, WISH_KIND_KEYS, WISH_PRIORITY_KEYS } from '@/lib/constants';
 import { isISODate } from '@/lib/dates';
 
 const trimmed = (min: number, max: number, label: string) =>
@@ -59,41 +59,27 @@ const blobPhotoUrl = httpUrl.refine(
   { error: 'La foto debe subirse desde la app' },
 );
 
-export const createTripSchema = z.object({
-  name: trimmed(1, 80, 'El nombre'),
-  description: optionalText(500, 'La descripción'),
-  baseCurrency: z.enum(CURRENCIES).default('EUR'),
-});
-
+/** Ajustes del viaje (solo quien organiza). El período va siempre de a pares: inicio y fin, o ambos null. */
 export const updateTripSchema = z
   .object({
     name: trimmed(1, 80, 'El nombre').optional(),
     description: optionalText(500, 'La descripción').optional(),
     inviteEnabled: z.boolean().optional(),
-    baseCurrency: z.enum(CURRENCIES).optional(),
+    startDate: isoDate.nullable().optional(),
+    endDate: isoDate.nullable().optional(),
   })
-  .refine((v) => Object.keys(v).length > 0, { error: 'Nada que actualizar' });
+  .refine((v) => Object.keys(v).length > 0, { error: 'Nada que actualizar' })
+  .refine((v) => (v.startDate === undefined) === (v.endDate === undefined), {
+    error: 'El período necesita inicio y fin',
+    path: ['endDate'],
+  })
+  .refine((v) => (v.startDate === null) === (v.endDate === null), { error: 'El período necesita inicio y fin', path: ['endDate'] })
+  .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, {
+    error: 'El período termina antes de empezar',
+    path: ['endDate'],
+  });
 
 export const joinSchema = z.object({ code: z.string().trim().min(4).max(20) });
-
-export const updateMeSchema = z
-  .object({
-    color: z.enum(MEMBER_COLORS).optional(),
-    avatarEmoji: z
-      .string()
-      .trim()
-      .max(16)
-      .nullish()
-      .transform((v) => (v ? v : null))
-      .optional(),
-    arriveFromLabel: optionalText(80, 'Ciudad de llegada').optional(),
-    arriveFromPlaceId: googlePlaceId.optional(),
-    returnToLabel: optionalText(80, 'Ciudad de regreso').optional(),
-    returnToPlaceId: googlePlaceId.optional(),
-  })
-  .refine((v) => Object.keys(v).length > 0, { error: 'Nada que actualizar' });
-
-export const updateRoleSchema = z.object({ role: z.enum(['organizer', 'member']) });
 
 export const paintSchema = z
   .object({
@@ -105,8 +91,6 @@ export const paintSchema = z
     replaceId: uuid.optional(),
   })
   .refine((v) => v.startDate <= v.endDate, { error: 'La fecha de inicio es posterior a la de fin' });
-
-export const availabilityDoneSchema = z.object({ done: z.boolean() });
 
 const newCitySchema = z.object({
   title: trimmed(1, 120, 'El nombre de la ciudad'),
@@ -194,3 +178,33 @@ export const updateWishSchema = z
   .refine((v) => Object.keys(v).length > 0, { error: 'Nada que actualizar' });
 
 export const plusOneSchema = z.object({ on: z.boolean() });
+
+const hhmm = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'Hora inválida (formato HH:MM)' })
+  .nullish()
+  .transform((v) => v ?? null);
+
+/** Destino (ciudad + rango de días) o actividad (un día, hora opcional) del calendario. */
+export const createPlanItemSchema = z
+  .object({
+    kind: z.enum(['destination', 'activity']),
+    title: trimmed(1, 120, 'El título'),
+    startDate: isoDate,
+    endDate: isoDate.nullish(),
+    startTime: hhmm,
+    placeId: uuid.nullish(),
+    note: optionalText(1000, 'La nota'),
+  })
+  .refine((v) => !v.endDate || v.endDate >= v.startDate, { error: 'Termina antes de empezar', path: ['endDate'] });
+
+export const updatePlanItemSchema = z
+  .object({
+    title: trimmed(1, 120, 'El título').optional(),
+    startDate: isoDate.optional(),
+    endDate: isoDate.optional(),
+    startTime: hhmm.optional(),
+    placeId: uuid.nullable().optional(),
+    note: optionalText(1000, 'La nota').optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { error: 'Nada que actualizar' });

@@ -1,16 +1,28 @@
 # Europa 27 — app para organizar el viaje a Europa 2027
 
-PWA mobile-first para que un grupo de 4–10 amigos organice un viaje por varias ciudades de Europa cuando no todos
+PWA mobile-first para que un grupo de amigos organice **un** viaje por varias ciudades de Europa cuando no todos
 pueden las mismas fechas. Español de Chile, fechas `dd-mm-aaaa`, semanas de lunes a domingo.
 
-**Fase 1 (MVP) lista:** login con Google, viajes e invitaciones (link/código, roles organizador/integrante, color y
-avatar por persona, ciudad de llegada y regreso), disponibilidad (rangos disponible/tal vez con nota, heatmap del grupo
-filtrable, buscador de ventanas, aviso de quién falta), mapa compartido (ciudades y lugares, 9 categorías, votos “me
-gusta”/“imperdible”, comentarios, fotos, eventos con fechas, filtros, clustering, vista lista, abrir en Google Maps) y
-wishlists (prioridades, “yo también”, vincular o convertir en pin, ranking de ciudades del grupo).
+La app es de un solo viaje y una sola persona organiza (quien lo creó). El resto entra por el link de invitación:
 
-- Producción: https://viaje-europa-2027.vercel.app
-- Probar sin crear nada: entra con Google y únete con el código **`DEMO27`** (viaje demo con 5 personas, fechas, pins y deseos).
+1. Quien organiza comparte `https://…/unirse/CODIGO` (pantalla **Grupo** → *Copiar link* o *Compartir*).
+2. El amigo toca **Entrar con Google** y queda dentro del viaje solo (no escribe códigos ni aprieta “Unirme”).
+3. Llega a **Inicio**, con sus tres tareas y su avance: **Tus fechas**, **Lugares** y **Tu wishlist**.
+
+Quien entra sin el link ve “Pídele el link a …”. Nadie más puede crear viajes ni volverse organizador.
+
+| Pestaña | Qué tiene |
+| --- | --- |
+| Inicio | Saludo, las tres tareas con avance, quién falta por marcar días (con recordatorio por WhatsApp), el link de invitación (solo quien organiza, mientras el grupo es chico) y los destinos fijados. |
+| Calendario | Los meses del viaje: cada día más verde mientras más gente puede, con su destino y si hay actividades. Tocar un día muestra quién puede, el destino y las actividades. **Cualquiera** fija destinos (ciudad + rango de días; un día puede tener dos) y agrega actividades (título o lugar del mapa, día y hora opcional), y puede editarlos o quitarlos. Vista **Mes** o **Lista**. |
+| Marcar mis días (`/fechas`) | Elegir *Puedo*, *Tal vez* o *Quitar*, tocar el primer y el último día y listo: se guarda al tiro. Cada uno marca los períodos que quiera, así el calendario muestra qué subgrupo puede cada día. |
+| Mapa | Igual que antes (ciudades y lugares, votos, comentarios, fotos, eventos, filtros, lista) y, en cada lugar, **Agregar al calendario**. |
+| Deseos | Wishlists: míos, del grupo y ranking de ciudades. |
+| Grupo (tocando las caras del encabezado) | Quiénes están y cuántos días marcó cada uno. Quien organiza además ve el link de invitación (activar, desactivar o cambiarlo), saca a alguien y define nombre, descripción y **período del viaje** (los meses del calendario). |
+
+- Producción: https://viaje-europa-2027-one.vercel.app (push a `main` en GitHub despliega solo, ver Vercel abajo).
+- Datos de prueba: `npm run db:seed` crea el viaje demo (`DEMO27`, 5 personas ficticias, fechas, pins, deseos y
+  calendario) en una base **de prueba**; se entra abriendo `/unirse/DEMO27`.
 
 ## Stack
 
@@ -36,12 +48,12 @@ Sin la CLI de Vercel: copia `.env.example` a `.env.local` y completa los valores
 | --- | --- |
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Migraciones (solo en producción de Vercel) + build de Next |
-| `npm test` | Tests de dominio: ventanas, pintado de rangos, ranking, ciudades |
+| `npm test` | Tests de dominio: pintado de rangos, calendario (destinos y actividades por día, colores), fechas, ranking, ciudades |
 | `npm run typecheck` | TypeScript sin emitir |
 | `npm run db:check` | Valida migraciones, seed, triggers y restricciones en un Postgres en memoria (PGlite) |
 | `npm run db:generate` | Genera una migración nueva desde `src/db/schema.ts` |
 | `npm run db:migrate` | Aplica migraciones pendientes a `DATABASE_URL` |
-| `npm run db:seed` | Recrea el viaje demo (`DEMO27`); es idempotente |
+| `npm run db:seed` | Recrea el viaje demo (`DEMO27`) en una base de prueba; es idempotente |
 
 > Neon Auth permite `localhost`, así que el login con Google funciona en local contra la misma base de datos.
 > Ojo: local y producción comparten la base; para separar, crea un branch en Neon y usa su `DATABASE_URL` y `NEON_AUTH_BASE_URL`.
@@ -51,9 +63,22 @@ Sin la CLI de Vercel: copia `.env.example` a `.env.local` y completa los valores
 ### Neon (base de datos y login)
 
 - Proyecto `viaje-europa-2027` (región AWS São Paulo, Postgres 18), branch `main`, base `neondb`.
-- Migraciones en `drizzle/`: `0000_init.sql` (generada) y `0001_constraints_and_triggers.sql` (FKs compuestas con
-  `ON DELETE SET NULL (columna)` y triggers que suben `trips.version` en cada cambio, usado para sincronizar).
+- Migraciones en `drizzle/`: `0000_init.sql` (generada), `0001_constraints_and_triggers.sql` (FKs compuestas con
+  `ON DELETE SET NULL (columna)` y triggers que suben `trips.version` en cada cambio, usado para sincronizar) y
+  `0002_plan_calendar.sql` (solo agrega: tabla `plan_items` para destinos y actividades del calendario, con su trigger
+  de versión, y el período opcional `trips.start_date`/`end_date`).
 - En Vercel el build de producción corre `scripts/migrate.mjs`, así que una migración nueva se aplica sola al deployar.
+- Base nueva sin viaje: no hay pantalla para crear viajes. Entra una vez con Google (así existe tu fila en `users`) y
+  crea el viaje con SQL, con tu id de `users.id` y un código de 6 letras/números (sin 0, O, 1, I ni L):
+
+  ```sql
+  WITH t AS (
+    INSERT INTO trips (name, year, invite_code, created_by)
+    VALUES ('Eurotrip', 2027, 'ABC234', '<tu users.id>') RETURNING id
+  )
+  INSERT INTO trip_members (trip_id, user_id, role, color)
+  SELECT id, '<tu users.id>', 'organizer', '#1D4ED8' FROM t;
+  ```
 - Login: Neon Auth con Google. **Hoy usa las credenciales compartidas de Neon**, que Neon recomienda solo para
   desarrollo (la pantalla de Google muestra “Neon”). Antes de invitar al grupo, crea tus credenciales:
   1. Google Cloud → *APIs y servicios → Credenciales → Crear ID de cliente OAuth* (tipo **Aplicación web**).
@@ -64,7 +89,8 @@ Sin la CLI de Vercel: copia `.env.example` a `.env.local` y completa los valores
      (con los permisos básicos email/perfil no requiere verificación).
   4. Neon Console → proyecto → *Settings → Auth → OAuth providers*: quita Google (claves compartidas) y vuelve a
      agregarlo con tu Client ID y Client Secret (o `neon neon-auth oauth-provider update --provider-id google ...`).
-- *Trusted domains* de Neon Auth: el dominio de producción ya está agregado. Si usas un dominio propio, agrégalo también.
+- *Trusted domains* de Neon Auth: solo `https://viaje-europa-2027-one.vercel.app` y `localhost`. Desde otro dominio
+  (alias de Vercel, previews) el login falla con “Invalid callbackURL”; si usas un dominio propio, agrégalo.
 
 ### Google Maps Platform
 
@@ -75,7 +101,8 @@ El mapa, la búsqueda y la vista de lugares necesitan una key. Sin ella todo fun
 2. Habilita **Maps JavaScript API** y **Places API (New)**.
 3. *Google Maps Platform → Map management → Create Map ID*: tipo JavaScript, **Vector**. Ese es `NEXT_PUBLIC_GOOGLE_MAP_ID`.
 4. *Credenciales → Crear API key* (navegador) → `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, con restricciones:
-   - Sitios web: `https://viaje-europa-2027.vercel.app/*`, `http://localhost:3000/*` (y tu dominio, si tienes).
+   - Sitios web: `https://viaje-europa-2027-one.vercel.app/*`, `http://localhost:3000/*` (y tu dominio, si tienes).
+     Ojo con el `/*` final: sin él Google solo autoriza la portada y el mapa falla con `RefererNotAllowedMapError`.
    - APIs: solo Maps JavaScript API y Places API (New).
 5. (Opcional) Segunda key para el cron → `GOOGLE_MAPS_SERVER_KEY`, restringida solo a Places API (New).
 6. *Presupuestos y alertas*: crea un presupuesto bajo (p. ej. USD 5) con alertas, y si quieres pon cuotas diarias por API.
@@ -96,30 +123,25 @@ Proyecto `viaje-europa-2027` (Hobby), funciones en `gru1` (São Paulo, junto a l
 | `NEON_AUTH_BASE_URL` | Auth URL del branch |
 | `NEON_AUTH_COOKIE_SECRET` | 32+ caracteres aleatorios (`openssl rand -base64 32`) |
 | `CRON_SECRET` | Aleatorio; Vercel lo manda como `Bearer` al cron |
-| `NEXT_PUBLIC_APP_URL` | `https://viaje-europa-2027.vercel.app` |
+| `NEXT_PUBLIC_APP_URL` | `https://viaje-europa-2027-one.vercel.app` |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAP_ID`, `GOOGLE_MAPS_SERVER_KEY` | De Google Cloud (arriba) |
 | `BLOB_READ_WRITE_TOKEN` | Lo crea el Blob store conectado al proyecto (fotos) |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | Opcional: correo de contacto en términos y privacidad |
 
 Las variables `NEXT_PUBLIC_*` se incrustan al compilar: después de cambiarlas hay que hacer **Redeploy**.
 
-**GitHub:** el primer deploy se subió directo. Para deploys automáticos en cada push:
-
-```bash
-git init && git add . && git commit -m "Fase 1"
-git branch -M main
-git remote add origin https://github.com/<tu-usuario>/viaje-europa-2027.git   # repo vacío y privado creado antes en GitHub
-git push -u origin main
-```
-
-Luego en Vercel → proyecto → *Settings → Git → Connect Git Repository*.
+**GitHub:** el proyecto despliega desde `main` del repositorio `viaje-europa`. Cada push a `main` es un deploy a
+producción **y corre las migraciones pendientes** en la base de producción. Trabaja en una rama, prueba
+(`npm test`, `npm run typecheck`, `npm run db:check`, `npm run build`) y mergea a `main` solo cuando esté listo.
 
 ## Arquitectura
 
 ```
 app/                 páginas (App Router) y API (app/api/**/route.ts)
-  v/[tripId]/        pantallas del viaje: inicio, fechas (mis fechas, grupo, ventanas), mapa, deseos, grupo
-src/domain/          lógica pura y testeada: disponibilidad (pintado, ventanas, heatmap), ranking, ciudades
+  page.tsx           portada; con sesión lleva directo al viaje (o pide el link)
+  unirse/[code]/     link de invitación: login con Google y unión automática
+  v/[tripId]/        pantallas del viaje: inicio, calendario, fechas (marcar mis días), mapa, deseos, grupo
+src/domain/          lógica pura y testeada: disponibilidad (pintado, heatmap), calendario (plan por día), ranking, ciudades
 src/db/              esquema Drizzle y cliente Neon (HTTP)
 src/lib/server/      sesión, autorización (tripRoute), validación (Zod), bundle del viaje, actividad
 src/components/      UI por pantalla + primitivas en ui/
@@ -134,8 +156,13 @@ scripts/             migrate, seed, validación SQL con PGlite
   `/api/trips/:id/version` cada 15 s solo con la pestaña visible (y al volver a ella) y recarga los datos si cambió.
   Las acciones propias son optimistas.
 - **Fechas** como `DATE` (sin zona horaria) y lógica de días en UTC.
+- **Calendario:** `plan_items` guarda destinos (ciudad + rango) y actividades (un día, hora opcional), opcionalmente
+  enlazados a un pin del mapa (si el pin se borra, el ítem queda sin pin). Fechas siempre dentro del período del viaje
+  (o del año, si no hay período). Cualquiera del viaje crea, edita o quita.
+- **Rutas antiguas** (`/viajes`, `/perfil`, `/v/…/fechas/grupo`, `/v/…/fechas/ventanas`) redirigen a la nueva
+  pantalla equivalente (`next.config.ts`).
 
 ## Próximas fases
 
-- **Fase 2:** itinerario por paradas con validación, Gantt de quién está dónde, transportes, alojamientos, plan del día, encuestas.
+- **Fase 2:** transportes, alojamientos, Gantt de quién está dónde, encuestas (el calendario de destinos y actividades ya cubre el itinerario básico).
 - **Fase 3:** gastos multi-moneda con transferencias mínimas, feed y notificaciones, exportar `.ics`/KML, modo viaje offline, sugerencia de ruta.

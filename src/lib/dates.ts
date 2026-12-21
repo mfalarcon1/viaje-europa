@@ -85,6 +85,31 @@ export function yearBounds(year: number): { start: ISODate; end: ISODate } {
   return { start: makeISO(year, 1, 1), end: makeISO(year, 12, 31) };
 }
 
+/** Días que abarca el viaje: su período si está definido; si no, el año completo. */
+export function tripBounds(trip: { year: number; startDate: ISODate | null; endDate: ISODate | null }): {
+  start: ISODate;
+  end: ISODate;
+} {
+  return trip.startDate && trip.endDate ? { start: trip.startDate, end: trip.endDate } : yearBounds(trip.year);
+}
+
+/** Meses que toca un rango, en orden: [{ year: 2027, month: 6 }, { year: 2027, month: 7 }, …]. */
+export function monthsBetween(start: ISODate, end: ISODate): { year: number; month: number }[] {
+  const out: { year: number; month: number }[] = [];
+  let y = yearOf(start);
+  let m = Number(start.slice(5, 7));
+  const endKey = yearOf(end) * 12 + Number(end.slice(5, 7));
+  while (y * 12 + m <= endKey) {
+    out.push({ year: y, month: m });
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return out;
+}
+
 export function eachDay(start: ISODate, end: ISODate): ISODate[] {
   const out: ISODate[] = [];
   for (let n = toDayNumber(start), e = toDayNumber(end); n <= e; n++) out.push(fromDayNumber(n));
@@ -127,6 +152,11 @@ export function formatRangeShort(start: ISODate, end: ISODate): string {
   const [, m2] = end.split('-').map(Number);
   if (m1 === m2) return `${d1} → ${formatDayMonth(end)}`;
   return `${formatDayMonth(start)} → ${formatDayMonth(end)}`;
+}
+
+/** "sáb 12 jun" */
+export function formatWeekdayShort(d: ISODate): string {
+  return `${WEEKDAYS[weekdayIndex(d)].slice(0, 3)} ${formatDayMonth(d)}`;
 }
 
 /** "12-06-2027 → 20-06-2027" */

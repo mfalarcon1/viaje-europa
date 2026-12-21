@@ -4,8 +4,8 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Europa 27 · Viaje con amigos',
     short_name: 'Europa 27',
-    description: 'Fechas en común, mapa compartido y wishlists para el viaje a Europa 2027.',
-    start_url: '/viajes',
+    description: 'Fechas, calendario, mapa compartido y wishlists para el viaje a Europa 2027.',
+    start_url: '/',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',

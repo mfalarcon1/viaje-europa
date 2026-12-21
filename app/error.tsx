@@ -18,8 +18,8 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
       </p>
       <div className="mt-6 flex gap-2">
         <Button onClick={reset}>Reintentar</Button>
-        <Button variant="outline" onClick={() => (window.location.href = '/viajes')}>
-          Mis viajes
+        <Button variant="outline" onClick={() => (window.location.href = '/')}>
+          Ir al inicio
         </Button>
       </div>
     </main>

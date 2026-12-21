@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { initials } from '@/lib/constants';
 import type { SessionUser } from '@/lib/server/session';
 
-/** Marco para las páginas fuera de un viaje (mis viajes, perfil, unirse…). */
+/** Marco para las páginas fuera del viaje (portada, unirse, avisos…). */
 export function PageShell({
   user,
   children,
@@ -17,13 +17,13 @@ export function PageShell({
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b bg-card/90 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className={`mx-auto flex h-14 items-center gap-3 px-4 ${wide ? 'max-w-2xl' : 'max-w-lg'}`}>
-          <Link href={user ? '/viajes' : '/'} className="flex items-center gap-2 font-semibold">
+          <Link href="/" className="flex items-center gap-2 font-semibold">
             <Image src="/icons/icon-192.png" alt="" width={28} height={28} className="rounded-lg" />
             Europa 27
           </Link>
           <div className="flex-1" />
           {user ? (
-            <Link href="/perfil" aria-label="Mi perfil" className="rounded-full">
+            <span className="rounded-full" title={user.name}>
               {user.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={user.image} alt="" referrerPolicy="no-referrer" className="size-8 rounded-full object-cover" />
@@ -32,7 +32,7 @@ export function PageShell({
                   {initials(user.name)}
                 </span>
               )}
-            </Link>
+            </span>
           ) : null}
         </div>
       </header>

@@ -11,8 +11,11 @@ export interface TripInfo {
   name: string;
   description: string | null;
   year: number;
-  baseCurrency: string;
-  inviteCode: string;
+  /** Período del viaje (opcional). Sin él, el calendario usa el año completo. */
+  startDate: ISODate | null;
+  endDate: ISODate | null;
+  /** Solo lo recibe quien organiza: el link de invitación lo comparte él. */
+  inviteCode: string | null;
   inviteEnabled: boolean;
   version: number;
   createdBy: string;
@@ -25,11 +28,6 @@ export interface MemberDTO {
   role: Role;
   color: string;
   avatarEmoji: string | null;
-  arriveFromLabel: string | null;
-  arriveFromPlaceId: string | null;
-  returnToLabel: string | null;
-  returnToPlaceId: string | null;
-  availabilityDoneAt: string | null;
   joinedAt: string;
 }
 
@@ -89,13 +87,20 @@ export interface WishDTO {
   createdAt: string;
 }
 
-export interface ActivityDTO {
+export type PlanKind = 'destination' | 'activity';
+
+/** Destino (una ciudad durante un rango de días) o actividad (un día, hora opcional) del calendario. */
+export interface PlanItemDTO {
   id: string;
-  actorId: string;
-  verb: string;
-  entityType: string | null;
-  entityId: string | null;
-  meta: Record<string, unknown>;
+  kind: PlanKind;
+  title: string;
+  startDate: ISODate;
+  endDate: ISODate;
+  /** 'HH:MM' (solo actividades). */
+  startTime: string | null;
+  placeId: string | null;
+  note: string | null;
+  createdBy: string;
   createdAt: string;
 }
 
@@ -116,16 +121,7 @@ export interface TripBundle {
   comments: CommentDTO[];
   wishes: WishDTO[];
   plusOnes: { wishId: string; userId: string }[];
-  activity: ActivityDTO[];
+  plan: PlanItemDTO[];
   /** Funciones que dependen de configuración del servidor. */
   features: { photos: boolean };
-}
-
-export interface TripSummary {
-  id: string;
-  name: string;
-  description: string | null;
-  role: Role;
-  memberCount: number;
-  color: string;
 }

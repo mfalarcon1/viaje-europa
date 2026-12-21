@@ -14,6 +14,7 @@ import {
   primaryKey,
   smallint,
   text,
+  time,
   timestamp,
   unique,
   uuid,
@@ -27,8 +28,9 @@ import {
  * - Votos y comentarios usan "arco exclusivo": una FK por tipo de objeto + CHECK exactamente una.
  *   (stop_id y accommodation_id se agregan en la Fase 2.)
  * - Un trigger (migración custom) incrementa trips.version ante cualquier cambio → sync por polling.
- * - Dos FK usan ON DELETE SET NULL (columna), que Drizzle no sabe expresar; viven en drizzle/0001:
- *   places.city_id (borrar una ciudad deja sus lugares sin ciudad) y wishlist_items.place_id.
+ * - Tres FK usan ON DELETE SET NULL (columna), que Drizzle no sabe expresar: places.city_id (borrar una
+ *   ciudad deja sus lugares sin ciudad) y wishlist_items.place_id viven en drizzle/0001;
+ *   plan_items.place_id (borrar un pin deja la actividad del calendario sin pin) vive en drizzle/0002.
  */
 
 export const memberRole = pgEnum('member_role', ['organizer', 'member']);
@@ -48,6 +50,7 @@ export const placeCategory = pgEnum('place_category', [
 export const voteValue = pgEnum('vote_value', ['like', 'must']);
 export const wishKind = pgEnum('wish_kind', ['city', 'place', 'activity', 'experience']);
 export const wishPriority = pgEnum('wish_priority', ['must', 'would_like', 'if_possible']);
+export const planKind = pgEnum('plan_kind', ['destination', 'activity']);
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -76,6 +79,9 @@ export const trips = pgTable(
     baseCurrency: char('base_currency', { length: 3 }).notNull().default('EUR'),
     inviteCode: text('invite_code').notNull(),
     inviteEnabled: boolean('invite_enabled').notNull().default(true),
+    /** Período del viaje (opcional): acota el calendario. Sin él se usa el año completo. */
+    startDate: date('start_date', { mode: 'string' }),
+    endDate: date('end_date', { mode: 'string' }),
     version: bigint('version', { mode: 'number' }).notNull().default(0),
     createdBy: text('created_by')
       .notNull()
@@ -87,6 +93,10 @@ export const trips = pgTable(
     unique('trips_invite_code_uq').on(t.inviteCode),
     check('trips_name_chk', sql`char_length(${t.name}) between 1 and 80`),
     check('trips_year_chk', sql`${t.year} between 2024 and 2100`),
+    check(
+      'trips_period_chk',
+      sql`(${t.startDate} is null and ${t.endDate} is null) or (${t.startDate} is not null and ${t.endDate} is not null and ${t.endDate} >= ${t.startDate})`,
+    ),
   ],
 );
 
@@ -307,6 +317,43 @@ export const comments = pgTable(
   ],
 );
 
+/**
+ * Calendario del viaje: destinos (una ciudad durante un rango de días) y actividades (un día, con hora
+ * opcional). Cualquiera del viaje los crea, edita o borra.
+ */
+export const planItems = pgTable(
+  'plan_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    kind: planKind('kind').notNull(),
+    title: text('title').notNull(),
+    startDate: date('start_date', { mode: 'string' }).notNull(),
+    endDate: date('end_date', { mode: 'string' }).notNull(),
+    /** Hora de una actividad ('HH:MM:SS'); los destinos no tienen hora. */
+    startTime: time('start_time', { precision: 0 }),
+    /** Pin del mapa asociado (opcional). */
+    placeId: uuid('place_id'),
+    note: text('note'),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // FK (trip_id, place_id) → places(trip_id, id) con ON DELETE SET NULL (place_id): en drizzle/0002.
+    index('plan_items_trip_date_idx').on(t.tripId, t.startDate),
+    check('plan_items_title_chk', sql`char_length(${t.title}) between 1 and 120`),
+    check('plan_items_note_chk', sql`${t.note} is null or char_length(${t.note}) <= 1000`),
+    check('plan_items_range_chk', sql`${t.endDate} >= ${t.startDate}`),
+    check('plan_items_activity_day_chk', sql`${t.kind} = 'destination' or ${t.endDate} = ${t.startDate}`),
+    check('plan_items_time_chk', sql`${t.startTime} is null or ${t.kind} = 'activity'`),
+  ],
+);
+
 export const activityLog = pgTable(
   'activity_log',
   {
@@ -330,3 +377,4 @@ export type Trip = typeof trips.$inferSelect;
 export type TripMember = typeof tripMembers.$inferSelect;
 export type Place = typeof places.$inferSelect;
 export type WishlistItem = typeof wishlistItems.$inferSelect;
+export type PlanItem = typeof planItems.$inferSelect;

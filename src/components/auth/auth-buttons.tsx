@@ -18,7 +18,7 @@ function GoogleLogo() {
 }
 
 /** Login con Google vía Neon Auth. `next` es la ruta a la que volver después. */
-export function GoogleSignInButton({ next = '/viajes', label = 'Continuar con Google' }: { next?: string; label?: string }) {
+export function GoogleSignInButton({ next = '/', label = 'Continuar con Google' }: { next?: string; label?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <Button

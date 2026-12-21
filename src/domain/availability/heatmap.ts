@@ -1,6 +1,8 @@
 import { fromDayNumber, toDayNumber, type ISODate } from '@/lib/dates';
 import type { PersonRanges } from './types';
-import { MAYBE_WEIGHT } from './windows';
+
+/** "Tal vez" cuenta como media persona al pintar el calendario. */
+export const MAYBE_WEIGHT = 0.5;
 
 export interface HeatDay {
   date: ISODate;

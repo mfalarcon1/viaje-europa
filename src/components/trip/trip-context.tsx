@@ -5,7 +5,9 @@ import { createContext, useContext } from 'react';
 import { toast } from 'sonner';
 import type { PersonRanges } from '@/domain/availability/types';
 import { errorMessage } from '@/lib/client/api';
-import type { CommentDTO, MemberDTO, PlaceDTO, TripBundle, VoteDTO, WishDTO } from '@/lib/types';
+import { buildDestinationColors, compareDestinations, destinationColor, destinationKey } from '@/domain/plan/plan';
+import { eachDay, maxISO, minISO, tripBounds, type ISODate } from '@/lib/dates';
+import type { CommentDTO, MemberDTO, PlaceDTO, PlanItemDTO, TripBundle, VoteDTO, WishDTO } from '@/lib/types';
 
 export const tripKey = (tripId: string) => ['trip', tripId] as const;
 
@@ -30,6 +32,19 @@ function groupBy<T, K>(items: T[], key: (t: T) => K | null | undefined): Map<K, 
   return m;
 }
 
+/** Días cubiertos por eventos del mapa con fecha (se marcan en el calendario), dentro de [from, to]. */
+function buildEventDays(places: PlaceDTO[], from: ISODate, to: ISODate): Map<ISODate, string[]> {
+  const map = new Map<ISODate, string[]>();
+  for (const p of places) {
+    if (p.category !== 'event' || !p.eventStart) continue;
+    const a = maxISO(p.eventStart, from);
+    const b = minISO(p.eventEnd ?? p.eventStart, to);
+    if (a > b) continue;
+    for (const d of eachDay(a, b)) map.set(d, [...(map.get(d) ?? []), p.title]);
+  }
+  return map;
+}
+
 export function buildTripData(bundle: TripBundle) {
   const membersById = new Map(bundle.members.map((m) => [m.userId, m]));
   const person = (userId: string): Person => {
@@ -45,6 +60,18 @@ export function buildTripData(bundle: TripBundle) {
     ranges: bundle.availability.filter((a) => a.userId === m.userId),
   }));
   const me = membersById.get(bundle.me.userId) as MemberDTO;
+  /** Días del viaje: el período si está definido; si no, el año completo. */
+  const bounds = tripBounds(bundle.trip);
+  const destColors = buildDestinationColors([
+    ...bundle.places
+      .filter((p) => p.kind === 'city')
+      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+      .map((p) => p.title),
+    ...bundle.plan
+      .filter((i) => i.kind === 'destination')
+      .sort(compareDestinations)
+      .map((i) => i.title),
+  ]);
 
   return {
     bundle,
@@ -61,6 +88,11 @@ export function buildTripData(bundle: TripBundle) {
     commentsByWish: groupBy<CommentDTO, string>(bundle.comments, (c) => c.wishId),
     wishesByPlace: groupBy<WishDTO, string>(bundle.wishes, (w) => w.placeId),
     placesByCity: groupBy<PlaceDTO, string>(bundle.places, (p) => (p.kind === 'place' ? p.cityId : null)),
+    planByPlace: groupBy<PlanItemDTO, string>(bundle.plan, (i) => i.placeId),
+    eventDays: buildEventDays(bundle.places, bounds.start, bounds.end),
+    /** Color de un destino (o ciudad) en este viaje: el mismo en el calendario, el inicio y el mapa. */
+    colorOf: (title: string) => destColors.get(destinationKey(title)) ?? destinationColor(title),
+    bounds,
     plusOnesByWish: new Map(
       [...groupBy(bundle.plusOnes, (p) => p.wishId)].map(([k, v]) => [k, v.map((x) => x.userId)] as const),
     ),

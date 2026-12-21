@@ -2,8 +2,8 @@ import { Users } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { GoogleSignInButton } from '@/components/auth/auth-buttons';
+import { AutoJoin } from '@/components/join/auto-join';
 import { LegalFooter, PageShell } from '@/components/page-shell';
-import { JoinButton } from '@/components/trips-forms';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/misc';
 import { normalizeInviteCode } from '@/lib/invite';
@@ -13,6 +13,10 @@ import { findTripByInviteCode } from '@/lib/server/trips';
 
 export const metadata = { title: 'Invitación' };
 
+/**
+ * El link que comparte quien organiza. Sin sesión: botón de Google que vuelve aquí. Con sesión: se une
+ * solo y entra al viaje (sin escribir el código ni apretar "Unirme").
+ */
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
   const { code: rawCode } = await params;
   const code = normalizeInviteCode(decodeURIComponent(rawCode));
@@ -22,6 +26,8 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
     const membership = await getMembership(preview.id, user.id);
     if (membership) redirect(`/v/${preview.id}`);
   }
+
+  const organizer = preview?.organizerName ? preview.organizerName.split(' ')[0] : null;
 
   return (
     <PageShell user={user}>
@@ -33,17 +39,17 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
           <h1 className="mt-3 text-lg font-semibold">{preview ? 'Esta invitación está desactivada' : 'Invitación no válida'}</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
             {preview
-              ? 'Pídele a quien organiza el viaje que la vuelva a activar.'
-              : 'El código no existe o fue cambiado. Pide un link nuevo a quien organiza el viaje.'}
+              ? `Pídele a ${organizer ?? 'quien organiza'} que la vuelva a activar.`
+              : 'El link está incompleto o fue cambiado. Pide el link nuevo a quien organiza el viaje.'}
           </p>
           <Button asChild variant="outline" className="mt-5">
-            <Link href={user ? '/viajes' : '/'}>{user ? 'Ir a mis viajes' : 'Ir al inicio'}</Link>
+            <Link href="/">Ir al inicio</Link>
           </Button>
         </Card>
       ) : (
         <>
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            {preview.organizerName ? `${preview.organizerName.split(' ')[0]} te invitó a` : 'Te invitaron a'}
+            {organizer ? `${organizer} te invitó a` : 'Te invitaron a'}
           </p>
           <Card className="mt-3 text-center">
             <p className="text-4xl" aria-hidden>
@@ -56,11 +62,11 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
             </p>
             <div className="mt-6">
               {user ? (
-                <JoinButton code={code} />
+                <AutoJoin code={code} />
               ) : (
                 <>
-                  <GoogleSignInButton next={`/unirse/${code}`} label="Entrar con Google para unirme" />
-                  <p className="mt-3 text-xs text-muted-foreground">Después de entrar vuelves aquí para confirmar.</p>
+                  <GoogleSignInButton next={`/unirse/${code}`} label="Entrar con Google" />
+                  <p className="mt-3 text-xs text-muted-foreground">Después de entrar quedas dentro del viaje automáticamente.</p>
                 </>
               )}
             </div>
