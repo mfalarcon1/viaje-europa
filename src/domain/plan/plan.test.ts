@@ -4,6 +4,7 @@ import {
   compareActivities,
   DESTINATION_COLORS,
   destinationColor,
+  destinationLanes,
   destinationKey,
   outsidePeriod,
   planByDay,
@@ -80,5 +81,35 @@ describe('buildDestinationColors', () => {
     const titles = Array.from({ length: DESTINATION_COLORS.length + 1 }, (_, i) => `Ciudad ${i}`);
     const colors = buildDestinationColors(titles);
     expect(colors.get(destinationKey(titles[DESTINATION_COLORS.length]))).toBe(DESTINATION_COLORS[0]);
+  });
+});
+
+describe('destinationLanes', () => {
+  it('mantiene el carril de un destino toda la semana y reparte de nuevo en la siguiente', () => {
+    // Lisboa jue 1 → dom 4 de julio; Madrid dom 4 → mié 7 (el 4 es día de viaje).
+    const lisboa = item({ kind: 'destination', title: 'Lisboa', startDate: '2027-07-01', endDate: '2027-07-04' });
+    const madrid = item({ kind: 'destination', title: 'Madrid', startDate: '2027-07-04', endDate: '2027-07-07' });
+    const lanes = destinationLanes([madrid, lisboa], '2027-06-15', '2027-08-15');
+    expect(lanes.get('2027-06-28|Lisboa')).toBe(0);
+    expect(lanes.get('2027-06-28|Madrid')).toBe(1);
+    expect(lanes.get('2027-07-05|Madrid')).toBe(0);
+    expect(lanes.has('2027-07-05|Lisboa')).toBe(false);
+  });
+
+  it('reusa un carril libre y abre otro solo si hace falta', () => {
+    const a = item({ kind: 'destination', title: 'A', startDate: '2027-07-05', endDate: '2027-07-06' });
+    const b = item({ kind: 'destination', title: 'B', startDate: '2027-07-07', endDate: '2027-07-08' });
+    const c = item({ kind: 'destination', title: 'C', startDate: '2027-07-06', endDate: '2027-07-07' });
+    const act = item({ kind: 'activity', title: 'Museo', startDate: '2027-07-06' });
+    const lanes = destinationLanes([a, b, c, act], '2027-07-01', '2027-07-31');
+    expect(lanes.get('2027-07-05|A')).toBe(0);
+    expect(lanes.get('2027-07-05|C')).toBe(1);
+    expect(lanes.get('2027-07-05|B')).toBe(0);
+    expect(lanes.has('2027-07-05|Museo')).toBe(false);
+  });
+
+  it('ignora lo que queda fuera del período', () => {
+    const fuera = item({ kind: 'destination', title: 'Roma', startDate: '2027-05-01', endDate: '2027-05-03' });
+    expect(destinationLanes([fuera], '2027-07-01', '2027-07-31').size).toBe(0);
   });
 });

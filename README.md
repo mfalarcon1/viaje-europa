@@ -14,7 +14,7 @@ Quien entra sin el link ve “Pídele el link a …”. Nadie más puede crear v
 | Pestaña | Qué tiene |
 | --- | --- |
 | Inicio | Saludo, las tres tareas con avance, quién falta por marcar días (con recordatorio por WhatsApp), el link de invitación (solo quien organiza, mientras el grupo es chico) y los destinos fijados. |
-| Calendario | Los meses del viaje: cada día más verde mientras más gente puede, con su destino y si hay actividades. Tocar un día muestra quién puede, el destino y las actividades. **Cualquiera** fija destinos (ciudad + rango de días; un día puede tener dos) y agrega actividades (título o lugar del mapa, día y hora opcional), y puede editarlos o quitarlos. Vista **Mes** o **Lista**. |
+| Calendario | Los meses del viaje. Cada día muestra arriba una franja por persona que puede (de su color, más clara si es "tal vez", siempre en el mismo orden, así se ve de corrido quién va cuándo), después el destino como banda de color y abajo las actividades en un tono más suave. Tocar un día muestra quién puede, el destino y las actividades. **Cualquiera** fija destinos (ciudad + rango de días; un día puede tener dos) y agrega actividades (título o lugar del mapa, día y hora opcional), y puede editarlos o quitarlos. Vista **Mes** o **Lista**. |
 | Marcar mis días (`/fechas`) | Elegir *Puedo*, *Tal vez* o *Quitar*, tocar el primer y el último día y listo: se guarda al tiro. Cada uno marca los períodos que quiera, así el calendario muestra qué subgrupo puede cada día. |
 | Mapa | Igual que antes (ciudades y lugares, votos, comentarios, fotos, eventos, filtros, lista) y, en cada lugar, **Agregar al calendario**. |
 | Deseos | Wishlists: míos, del grupo y ranking de ciudades. |
@@ -141,7 +141,7 @@ app/                 páginas (App Router) y API (app/api/**/route.ts)
   page.tsx           portada; con sesión lleva directo al viaje (o pide el link)
   unirse/[code]/     link de invitación: login con Google y unión automática
   v/[tripId]/        pantallas del viaje: inicio, calendario, fechas (marcar mis días), mapa, deseos, grupo
-src/domain/          lógica pura y testeada: disponibilidad (pintado, heatmap), calendario (plan por día), ranking, ciudades
+src/domain/          lógica pura y testeada: disponibilidad (pintado, heatmap), calendario (plan por día, carriles de destinos), ranking, ciudades
 src/db/              esquema Drizzle y cliente Neon (HTTP)
 src/lib/server/      sesión, autorización (tripRoute), validación (Zod), bundle del viaje, actividad
 src/components/      UI por pantalla + primitivas en ui/

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthsBetween, tripBounds } from './dates';
+import { monthsBetween, tripBounds, weekStart } from './dates';
 
 describe('tripBounds', () => {
   it('usa el período si existe y si no, el año completo', () => {
@@ -23,5 +23,13 @@ describe('monthsBetween', () => {
       { year: 2028, month: 1 },
     ]);
     expect(monthsBetween('2027-03-01', '2027-03-31')).toEqual([{ year: 2027, month: 3 }]);
+  });
+});
+
+describe('weekStart', () => {
+  it('devuelve el lunes de la semana (las semanas van de lunes a domingo)', () => {
+    expect(weekStart('2027-07-01')).toBe('2027-06-28'); // jueves → lunes 28 de junio
+    expect(weekStart('2027-07-04')).toBe('2027-06-28'); // domingo
+    expect(weekStart('2027-07-05')).toBe('2027-07-05'); // lunes
   });
 });

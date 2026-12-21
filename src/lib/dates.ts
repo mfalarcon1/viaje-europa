@@ -77,6 +77,11 @@ export function weekdayIndex(d: ISODate): number {
   return (((toDayNumber(d) + 3) % 7) + 7) % 7;
 }
 
+/** Lunes de la semana de un día (las semanas van de lunes a domingo). */
+export function weekStart(d: ISODate): ISODate {
+  return addDays(d, -weekdayIndex(d));
+}
+
 export function yearOf(d: ISODate): number {
   return Number(d.slice(0, 4));
 }

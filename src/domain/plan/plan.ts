@@ -1,4 +1,4 @@
-import { fromDayNumber, maxISO, minISO, toDayNumber, type ISODate } from '@/lib/dates';
+import { addDays, fromDayNumber, maxISO, minISO, toDayNumber, weekStart, type ISODate } from '@/lib/dates';
 
 /** Lo mínimo de un ítem del calendario que necesita la lógica (destino o actividad). */
 export interface PlanLike {
@@ -107,6 +107,38 @@ export function buildDestinationColors(titles: string[]): Map<string, string> {
     map.set(key, DESTINATION_COLORS[map.size % DESTINATION_COLORS.length]);
   }
   return map;
+}
+
+/**
+ * Fila ("carril") de cada destino en cada semana del calendario, para dibujarlos como bandas continuas:
+ * dentro de una semana un destino mantiene su carril todos sus días, y dos destinos que se cruzan (un día
+ * de viaje entre ciudades) van en carriles distintos. Cada semana se reparte de nuevo desde el carril 0.
+ * Clave: `${lunes de la semana}|${id}`.
+ */
+export function destinationLanes<T extends PlanLike & { id: string }>(
+  items: T[],
+  from: ISODate,
+  to: ISODate,
+): Map<string, number> {
+  const lanes = new Map<string, number>();
+  const dests = items.filter((i) => i.kind === 'destination' && i.startDate <= to && i.endDate >= from);
+  if (!dests.length || from > to) return lanes;
+  for (let monday = weekStart(from); monday <= to; monday = addDays(monday, 7)) {
+    const a = maxISO(monday, from);
+    const b = minISO(addDays(monday, 6), to);
+    const segments = dests
+      .filter((d) => d.startDate <= b && d.endDate >= a)
+      .map((d) => ({ d, start: maxISO(d.startDate, a), end: minISO(d.endDate, b) }))
+      .sort((x, y) => (x.start !== y.start ? (x.start < y.start ? -1 : 1) : compareDestinations(x.d, y.d)));
+    const laneEnds: ISODate[] = [];
+    for (const s of segments) {
+      let lane = laneEnds.findIndex((end) => end < s.start);
+      if (lane === -1) lane = laneEnds.length;
+      laneEnds[lane] = s.end;
+      lanes.set(`${monday}|${s.d.id}`, lane);
+    }
+  }
+  return lanes;
 }
 
 /** 'HH:MM:SS' (Postgres) → 'HH:MM' */

@@ -10,35 +10,44 @@ import { useTrip } from '@/components/trip/trip-context';
 import { Button } from '@/components/ui/button';
 import { Card, EmptyState, Segmented } from '@/components/ui/misc';
 import { buildHeatmap, type HeatDay } from '@/domain/availability/heatmap';
-import { outsidePeriod, planByDay, type DayPlan } from '@/domain/plan/plan';
+import { destinationLanes, outsidePeriod, planByDay, type DayPlan } from '@/domain/plan/plan';
 import {
+  addDays,
+  daysInMonth,
   formatLong,
   formatRangeShort,
   formatWeekdayShort,
   isISODate,
+  makeISO,
+  maxISO,
+  minISO,
   MONTHS_SHORT,
   monthsBetween,
+  rangeLength,
+  weekdayIndex,
+  weekStart,
   type ISODate,
 } from '@/lib/dates';
-import type { PlaceDTO, PlanItemDTO } from '@/lib/types';
+import type { MemberDTO, PlaceDTO, PlanItemDTO } from '@/lib/types';
 import { cn, plural } from '@/lib/utils';
 import { DaySheet } from './day-sheet';
 import { PlanItemSheet, type PlanFormResult, type PlanFormState } from './plan-item-sheet';
 
-/** Verde más intenso = más gente puede ese día ("tal vez" cuenta como media persona). */
-const HEAT = ['#ecfdf5', '#a7f3d0', '#6ee7b7', '#34d399', '#10b981', '#047857', '#064e3b'];
-
-function heatColor(ratio: number): { bg: string; fg: string } | null {
-  if (ratio <= 0) return null;
-  const idx = Math.min(HEAT.length - 1, Math.max(1, Math.ceil(ratio * (HEAT.length - 1))));
-  return { bg: HEAT[idx], fg: idx >= 4 ? '#ffffff' : '#064e3b' };
-}
+/** Separación entre días de la grilla (`gap-1` de MonthGrid): franjas y bandas la cruzan para verse continuas. */
+const GAP_PX = 4;
+/** "Tal vez": la franja de la persona, más clara. */
+const MAYBE_OPACITY = 0.35;
+/** Actividades que caben en un día; el resto se resume como "+N más". */
+const MAX_ACTIVITIES = 2;
 
 const monthId = (d: ISODate) => `cal-${d.slice(0, 7)}`;
+const firstName = (name: string) => name.split(' ')[0];
 
 /**
- * Calendario del grupo: cada día muestra cuánta gente puede, el destino fijado y si hay actividades.
- * Tocar un día abre el detalle, desde donde cualquiera fija destinos y agrega actividades.
+ * Calendario del grupo. Cada día muestra, de arriba hacia abajo: una franja por persona que puede ese día
+ * (siempre en el mismo orden, así se ve de corrido quién va cuándo), el destino fijado como banda de color
+ * y las actividades en un tono más suave. Tocar un día abre el detalle, desde donde cualquiera fija
+ * destinos y agrega actividades.
  */
 export function CalendarScreen() {
   const { bundle, tripId, bounds, peopleRanges, placesById, eventDays } = useTrip();
@@ -48,10 +57,11 @@ export function CalendarScreen() {
   const [day, setDay] = useState<ISODate | null>(null);
   const [form, setForm] = useState<PlanFormState | null>(null);
 
-  const total = bundle.members.length;
+  const members = bundle.members; // en orden de llegada: el orden de las franjas y de la leyenda
   const heat = useMemo(() => buildHeatmap(peopleRanges, bounds.start, bounds.end), [peopleRanges, bounds.start, bounds.end]);
   const heatByDate = useMemo(() => new Map(heat.map((h) => [h.date, h])), [heat]);
   const plan = useMemo(() => planByDay(bundle.plan, bounds.start, bounds.end), [bundle.plan, bounds.start, bounds.end]);
+  const lanes = useMemo(() => destinationLanes(bundle.plan, bounds.start, bounds.end), [bundle.plan, bounds.start, bounds.end]);
   const months = monthsBetween(bounds.start, bounds.end);
 
   /** Primer día con alguien disponible (o el inicio del viaje): fecha por defecto al agregar sin día. */
@@ -144,7 +154,7 @@ export function CalendarScreen() {
         </Button>
       </div>
 
-      <Legend total={total} showEvents={eventDays.size > 0} />
+      <Legend members={members} showEvents={eventDays.size > 0} />
 
       {view === 'month' ? (
         <div className="mt-3 space-y-4">
@@ -166,17 +176,28 @@ export function CalendarScreen() {
               <MonthGrid
                 year={year}
                 month={month}
-                renderDay={(d) => (
-                  <DayCell
-                    date={d}
-                    inTrip={d >= bounds.start && d <= bounds.end}
-                    heat={heatByDate.get(d)}
-                    total={total}
-                    plan={plan.get(d)}
-                    hasEvent={eventDays.has(d)}
-                    onOpen={() => setDay(d)}
-                  />
-                )}
+                renderDay={(d) => {
+                  const inTrip = d >= bounds.start && d <= bounds.end;
+                  // La fila de la semana dentro de este mes y del período: hasta dónde puede seguir una banda.
+                  const wd = weekdayIndex(d);
+                  const rowStart = maxISO(maxISO(addDays(d, -wd), makeISO(year, month, 1)), bounds.start);
+                  const rowEnd = minISO(minISO(addDays(d, 6 - wd), makeISO(year, month, daysInMonth(year, month))), bounds.end);
+                  return (
+                    <DayCell
+                      date={d}
+                      inTrip={inTrip}
+                      heat={heatByDate.get(d)}
+                      nextHeat={inTrip && d < rowEnd ? heatByDate.get(addDays(d, 1)) : undefined}
+                      rowStart={rowStart}
+                      rowEnd={rowEnd}
+                      members={members}
+                      plan={plan.get(d)}
+                      lanes={lanes}
+                      hasEvent={eventDays.has(d)}
+                      onOpen={() => setDay(d)}
+                    />
+                  );
+                }}
               />
             </Card>
           ))}
@@ -227,24 +248,28 @@ export function CalendarScreen() {
   );
 }
 
-function Legend({ total, showEvents }: { total: number; showEvents: boolean }) {
+function Legend({ members, showEvents }: { members: MemberDTO[]; showEvents: boolean }) {
+  const { me } = useTrip();
   return (
     <div className="mt-3 space-y-2 rounded-2xl border bg-card px-3 py-2.5 text-[11px] text-muted-foreground">
-      <div className="flex items-center gap-2">
-        <span>Nadie</span>
-        <span className="flex flex-1 overflow-hidden rounded-full border">
-          {HEAT.map((c) => (
-            <span key={c} className="h-2.5 flex-1" style={{ background: c }} />
-          ))}
-        </span>
-        <span>{total > 1 ? `Los ${total}` : 'Todos'} pueden</span>
-      </div>
+      <p>Cada franja es alguien que puede ese día (más clara si es “tal vez”):</p>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-foreground">
+        {members.map((m) => (
+          <li key={m.userId} className="flex items-center gap-1.5">
+            <span className="h-[3px] w-4 rounded-full" style={{ background: m.color }} aria-hidden />
+            <span>
+              {firstName(m.name)}
+              {m.userId === me.userId ? <span className="text-muted-foreground"> (tú)</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-5 rounded-sm bg-blue-700" aria-hidden /> Destino
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-foreground" aria-hidden /> Actividades
+          <span className="h-2.5 w-5 rounded-sm bg-blue-700/15" aria-hidden /> Actividad
         </span>
         {showEvents ? (
           <span className="flex items-center gap-1.5">
@@ -263,40 +288,68 @@ function DayCell({
   date,
   inTrip,
   heat,
-  total,
+  nextHeat,
+  rowStart,
+  rowEnd,
+  members,
   plan,
+  lanes,
   hasEvent,
   onOpen,
 }: {
   date: ISODate;
   inTrip: boolean;
   heat: HeatDay | undefined;
-  total: number;
+  /** El día siguiente, solo si está en la misma fila: para unir las franjas de quien sigue disponible. */
+  nextHeat: HeatDay | undefined;
+  rowStart: ISODate;
+  rowEnd: ISODate;
+  members: MemberDTO[];
   plan: DayPlan<PlanItemDTO> | undefined;
+  lanes: Map<string, number>;
   hasEvent: boolean;
   onOpen: () => void;
 }) {
-  const { colorOf } = useTrip();
-  const ratio = heat && total ? heat.weight / total : 0;
-  const color = heatColor(ratio);
+  const { colorOf, placesById } = useTrip();
   const dests = plan?.destinations ?? [];
-  const nActs = plan?.activities.length ?? 0;
+  const acts = plan?.activities ?? [];
+  const available = new Set(heat?.available);
+  const maybe = new Set(heat?.maybe);
+  const nextDay = new Set([...(nextHeat?.available ?? []), ...(nextHeat?.maybe ?? [])]);
+  const names = (ids: string[]) =>
+    members
+      .filter((m) => ids.includes(m.userId))
+      .map((m) => firstName(m.name))
+      .join(', ');
+
   const label = [
     formatLong(date),
-    heat ? `${heat.available.length} pueden, ${heat.maybe.length} tal vez` : 'nadie marcó este día',
+    available.size || maybe.size
+      ? [available.size ? `pueden: ${names([...available])}` : null, maybe.size ? `tal vez: ${names([...maybe])}` : null]
+          .filter(Boolean)
+          .join('; ')
+      : 'nadie marcó este día',
     dests.length ? `destino: ${dests.map((d) => d.title).join(' y ')}` : null,
-    nActs ? plural(nActs, 'actividad', 'actividades') : null,
+    acts.length ? plural(acts.length, 'actividad', 'actividades') : null,
     hasEvent ? 'hay un evento' : null,
   ]
     .filter(Boolean)
     .join(', ');
 
-  const destBg =
-    dests.length >= 2
-      ? `linear-gradient(90deg, ${colorOf(dests[0].title)} 50%, ${colorOf(dests[1].title)} 50%)`
-      : dests.length === 1
-        ? colorOf(dests[0].title)
-        : undefined;
+  // Cada destino va en su carril de la semana, así su banda sigue a la misma altura de un día a otro.
+  const monday = weekStart(date);
+  const byLane: (PlanItemDTO | undefined)[] = [];
+  for (const d of dests) byLane[lanes.get(`${monday}|${d.id}`) ?? byLane.length] = d;
+
+  /** Tono suave del destino de la actividad (el de su ciudad si está ese día; si no, el primero del día). */
+  const tintOf = (a: PlanItemDTO): string | undefined => {
+    const place = a.placeId ? placesById.get(a.placeId) : undefined;
+    const cityId = place?.kind === 'city' ? place.id : place?.cityId;
+    const dest = (cityId ? dests.find((d) => d.placeId === cityId) : undefined) ?? dests[0];
+    return dest ? `${colorOf(dest.title)}26` : undefined;
+  };
+
+  const stripe = members.length <= 6 ? 3 : 2;
 
   return (
     <button
@@ -305,24 +358,85 @@ function DayCell({
       onClick={onOpen}
       aria-label={label}
       className={cn(
-        'relative flex aspect-[4/5] min-w-0 flex-col overflow-hidden rounded-md text-left transition active:scale-95',
+        'relative flex min-h-[3.75rem] min-w-0 flex-col rounded-md bg-muted/60 pb-1 text-left text-foreground transition active:scale-95',
         !inTrip && 'opacity-25',
-        !color && 'bg-muted/60 text-foreground',
       )}
-      style={color ? { background: color.bg, color: color.fg } : undefined}
     >
-      <span className="px-1 pt-0.5 text-[11px] font-semibold tabular-nums leading-tight">{Number(date.slice(8))}</span>
-      <span className="absolute right-1 top-1 flex items-center gap-0.5" aria-hidden>
-        {hasEvent ? <span className="text-[8px] leading-none">🎟️</span> : null}
-        {nActs ? <span className="size-1.5 rounded-full bg-current" /> : null}
+      <span className="flex items-start justify-between px-1 pt-0.5" aria-hidden>
+        <span className="text-[11px] font-semibold tabular-nums leading-tight">{Number(date.slice(8))}</span>
+        {hasEvent ? <span className="text-[8px] leading-[14px]">🎟️</span> : null}
       </span>
-      {destBg ? (
-        <span
-          className="mt-auto block truncate px-0.5 text-[8.5px] font-semibold leading-[13px] text-white"
-          style={{ background: destBg }}
-          aria-hidden
-        >
-          {dests.map((d) => d.title).join(' · ')}
+
+      {inTrip && members.length ? (
+        <span className="mt-0.5 flex flex-col gap-px" aria-hidden>
+          {members.map((m) => {
+            const status = available.has(m.userId) ? 'available' : maybe.has(m.userId) ? 'maybe' : null;
+            return (
+              <span key={m.userId} className="relative block" style={{ height: stripe }}>
+                {status ? (
+                  <span
+                    className="absolute inset-y-0 left-0"
+                    style={{
+                      right: nextDay.has(m.userId) ? -GAP_PX : 0,
+                      background: m.color,
+                      opacity: status === 'maybe' ? MAYBE_OPACITY : 1,
+                    }}
+                  />
+                ) : null}
+              </span>
+            );
+          })}
+        </span>
+      ) : null}
+
+      {byLane.length ? (
+        <span className="mt-1 flex flex-col gap-px" aria-hidden>
+          {Array.from({ length: byLane.length }, (_, lane) => {
+            const d = byLane[lane];
+            if (!d) return <span key={`carril-${lane}`} className="block h-3.5" />;
+            const color = colorOf(d.title);
+            const segmentEnd = minISO(d.endDate, rowEnd);
+            // El nombre va en el primer día de la banda dentro de la fila y se extiende sobre los siguientes.
+            const showName = date === maxISO(d.startDate, rowStart);
+            return (
+              <span key={d.id} className="relative block h-3.5" style={{ background: color }}>
+                {date < segmentEnd ? (
+                  <span className="absolute inset-y-0" style={{ right: -GAP_PX, width: GAP_PX, background: color }} />
+                ) : null}
+                {showName ? (
+                  <span
+                    className="pointer-events-none absolute inset-y-0 left-0 z-[1] truncate px-1 text-[9px] font-semibold leading-[14px] text-white"
+                    style={{ width: `calc(${rangeLength(date, segmentEnd)} * (100% + ${GAP_PX}px) - ${GAP_PX}px)` }}
+                  >
+                    {d.title}
+                  </span>
+                ) : null}
+              </span>
+            );
+          })}
+        </span>
+      ) : null}
+
+      {acts.length ? (
+        <span className="mt-1 flex flex-col gap-px px-0.5" aria-hidden>
+          {acts.slice(0, MAX_ACTIVITIES).map((a) => {
+            const tint = tintOf(a);
+            return (
+              <span
+                key={a.id}
+                className={cn(
+                  'block truncate rounded-[3px] px-0.5 text-[8.5px] font-medium leading-3 text-slate-700',
+                  !tint && 'bg-slate-200/80',
+                )}
+                style={tint ? { background: tint } : undefined}
+              >
+                {a.title}
+              </span>
+            );
+          })}
+          {acts.length > MAX_ACTIVITIES ? (
+            <span className="px-0.5 text-[8.5px] leading-3 text-muted-foreground">+{acts.length - MAX_ACTIVITIES} más</span>
+          ) : null}
         </span>
       ) : null}
     </button>
