@@ -22,6 +22,13 @@
       "when": 1797866915614,
       "tag": "0002_plan_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797881829375,
+      "tag": "0003_auth_propio",
+      "breakpoints": true
     }
   ]
 }

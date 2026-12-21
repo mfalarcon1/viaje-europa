@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { SignInOptions, SignOutButton } from '@/components/auth/auth-buttons';
 import { LegalFooter, PageShell } from '@/components/page-shell';
 import { Card } from '@/components/ui/misc';
+import { signInMethods } from '@/lib/auth/server';
 import { getSessionUser, syncUser } from '@/lib/server/session';
 import { getMyTripId, getSoleOrganizerName } from '@/lib/server/trips';
 
@@ -51,7 +52,7 @@ export default async function LandingPage() {
         Si te llegó el link de invitación, ábrelo para entrar directo al viaje.
       </p>
       <div className="mt-8">
-        <SignInOptions />
+        <SignInOptions methods={signInMethods} />
       </div>
       <ul className="mt-10 space-y-5">
         {features.map((f) => (

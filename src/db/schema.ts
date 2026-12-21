@@ -60,7 +60,7 @@ const updatedAt = () =>
     .$onUpdate(() => new Date());
 
 export const users = pgTable('users', {
-  /** id del usuario en Neon Auth (neon_auth.user.id) */
+  /** id del usuario de login (auth_user.id). Quienes venían de Neon Auth conservan su id de neon_auth.user. */
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email'),
@@ -371,6 +371,75 @@ export const activityLog = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('activity_trip_created_idx').on(t.tripId, t.createdAt.desc())],
+);
+
+/*
+ * Login propio (Better Auth, ver src/lib/auth/server.ts). Hasta el 21-12-2026 el login vivía en Neon Auth
+ * (schema neon_auth): la migración 0003 copió esos usuarios con el mismo id, así `users.id` y los miembros
+ * de cada viaje siguen apuntando a la misma persona. Los nombres de campo son los que espera Better Auth.
+ */
+export const authUsers = pgTable('auth_user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text('image'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const authSessions = pgTable(
+  'auth_session',
+  {
+    id: text('id').primaryKey(),
+    token: text('token').notNull().unique(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => authUsers.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('auth_session_user_idx').on(t.userId)],
+);
+
+export const authAccounts = pgTable(
+  'auth_account',
+  {
+    id: text('id').primaryKey(),
+    /** id de la persona en el proveedor (en Google, el `sub`) */
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => authUsers.id, { onDelete: 'cascade' }),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+    scope: text('scope'),
+    password: text('password'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('auth_account_user_idx').on(t.userId), unique('auth_account_provider_uq').on(t.providerId, t.accountId)],
+);
+
+/** Estados de OAuth y códigos por correo (de un solo uso, con vencimiento). */
+export const authVerifications = pgTable(
+  'auth_verification',
+  {
+    id: text('id').primaryKey(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('auth_verification_identifier_idx').on(t.identifier)],
 );
 
 export type Trip = typeof trips.$inferSelect;

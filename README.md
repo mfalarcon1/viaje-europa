@@ -27,8 +27,9 @@ Quien entra sin el link ve “Pídele el link a …”. Nadie más puede crear v
 
 ## Stack
 
-Next.js 16 (App Router, `proxy.ts`) · React 19 · TypeScript · Tailwind 4 + componentes estilo shadcn/ui (Radix) ·
-TanStack Query · Neon Postgres + Drizzle ORM (migraciones versionadas) · Neon Auth (Better Auth administrado, Google) ·
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 + componentes estilo shadcn/ui (Radix) ·
+TanStack Query · Neon Postgres + Drizzle ORM (migraciones versionadas) · Better Auth dentro de la app (Google con
+cliente propio y código por correo) ·
 Google Maps JS con `@vis.gl/react-google-maps` (Advanced Markers + Map ID, nunca `google.maps.Marker`) · Places API (New)
 con `PlaceAutocompleteElement` · Vercel (funciones en `gru1`, Blob para fotos, cron diario) · Vitest + PGlite.
 
@@ -56,18 +57,22 @@ Sin la CLI de Vercel: copia `.env.example` a `.env.local` y completa los valores
 | `npm run db:migrate` | Aplica migraciones pendientes a `DATABASE_URL` |
 | `npm run db:seed` | Recrea el viaje demo (`DEMO27`) en una base de prueba; es idempotente |
 
-> Neon Auth permite `localhost`, así que el login con Google funciona en local contra la misma base de datos.
-> Ojo: local y producción comparten la base; para separar, crea un branch en Neon y usa su `DATABASE_URL` y `NEON_AUTH_BASE_URL`.
+> El login con Google funciona en local porque el cliente de Google tiene `http://localhost:3000` como origen y
+> `http://localhost:3000/api/auth/callback/google` como redirect. Para probar el código por correo sin Gmail, pon
+> `MAIL_DEV_OUTBOX=./.outbox` en `.env.local`: cada correo queda como archivo en esa carpeta.
+> Ojo: local y producción comparten la base; para separar, crea un branch en Neon y usa su `DATABASE_URL`.
 
 ## Configuración
 
-### Neon (base de datos y login)
+### Neon (base de datos)
 
 - Proyecto `viaje-europa-2027` (región AWS São Paulo, Postgres 18), branch `main`, base `neondb`.
 - Migraciones en `drizzle/`: `0000_init.sql` (generada), `0001_constraints_and_triggers.sql` (FKs compuestas con
   `ON DELETE SET NULL (columna)` y triggers que suben `trips.version` en cada cambio, usado para sincronizar) y
   `0002_plan_calendar.sql` (solo agrega: tabla `plan_items` para destinos y actividades del calendario, con su trigger
-  de versión, y el período opcional `trips.start_date`/`end_date`).
+  de versión, y el período opcional `trips.start_date`/`end_date`) y `0003_auth_propio.sql` (tablas del login
+  `auth_user`, `auth_session`, `auth_account` y `auth_verification`, y copia con el mismo id a quienes ya estaban en
+  Neon Auth, para que sigan siendo las mismas personas en el viaje).
 - En Vercel el build de producción corre `scripts/migrate.mjs`, así que una migración nueva se aplica sola al deployar.
 - Base nueva sin viaje: no hay pantalla para crear viajes. Entra una vez con Google (así existe tu fila en `users`) y
   crea el viaje con SQL, con tu id de `users.id` y un código de 6 letras/números (sin 0, O, 1, I ni L):
@@ -80,25 +85,28 @@ Sin la CLI de Vercel: copia `.env.example` a `.env.local` y completa los valores
   INSERT INTO trip_members (trip_id, user_id, role, color)
   SELECT id, '<tu users.id>', 'organizer', '#1D4ED8' FROM t;
   ```
-- Login: Neon Auth con Google. **Hoy usa las credenciales compartidas de Neon**, que Neon recomienda solo para
-  desarrollo (la pantalla de Google muestra “Neon”). Antes de invitar al grupo, crea tus credenciales:
-  1. Google Cloud → *APIs y servicios → Credenciales → Crear ID de cliente OAuth* (tipo **Aplicación web**).
-  2. URI de redireccionamiento autorizado: `{NEON_AUTH_BASE_URL}/callback/google`
-     (`https://ep-ancient-hall-b6pw0r2j.neonauth.c-2.sa-east-1.aws.neon.tech/neondb/auth/callback/google`).
-  3. Pantalla de consentimiento: nombre “Europa 27”, correo de soporte y dominio autorizado `vercel.app` (o el tuyo).
-     En modo *Testing* solo entran los correos que agregues como usuarios de prueba; publícala para que entre cualquiera
-     (con los permisos básicos email/perfil no requiere verificación).
-  4. Neon Console → proyecto → *Settings → Auth → OAuth providers*: quita Google (claves compartidas) y vuelve a
-     agregarlo con tu Client ID y Client Secret (o `neon neon-auth oauth-provider update --provider-id google ...`).
-- Código por correo (Email OTP de Neon Auth): necesita *Settings → Auth → Email and password* activado (con
-  *Require email verification* para que una cuenta con contraseña sin verificar no pueda entrar). Todo pasa por el proxy
-  `/api/auth`, sin salir a Google ni a neon.tech. Es el respaldo para Safari 26 en iPhone/Mac: ahí el login con Google
-  puede terminar en `{"message":"State integrity check failed"}` en neon.tech, porque Safari pierde la cookie
-  particionada que Neon deja al empezar después de varios saltos entre sitios
-  ([WebKit 306194](https://bugs.webkit.org/show_bug.cgi?id=306194)). El correo sale de “Neon Auth” (remitente
-  compartido de Neon); para mandarlo con tu dominio configura SMTP propio en Neon.
-- *Trusted domains* de Neon Auth: solo `https://viaje-europa-2027-one.vercel.app` y `localhost`. Desde otro dominio
-  (alias de Vercel, previews) el login falla con “Invalid callbackURL”; si usas un dominio propio, agrégalo.
+
+### Login (Better Auth)
+
+- Todo el login vive en la app (`src/lib/auth/server.ts`, rutas `/api/auth/*`) con
+  [Better Auth](https://www.better-auth.com), y guarda usuarios y sesiones en las tablas `auth_*` de la misma base.
+  Hasta el 21-12-2026 se usaba Neon Auth: ahí el paso por Google pasaba por neon.tech y Safari 26 (iPhone y Mac)
+  perdía la cookie particionada de Neon después de varios saltos entre sitios
+  ([WebKit 306194](https://bugs.webkit.org/show_bug.cgi?id=306194)), así que el login terminaba en
+  `{"message":"State integrity check failed"}`. Ahora Google vuelve directo a nuestro dominio y las cookies son propias
+  (`SameSite=Lax`, sin `Partitioned`). El schema `neon_auth` sigue en la base sin tocar, por si hubiera que volver atrás.
+- Google (cliente propio): Google Cloud → *Google Auth Platform*. Público **Externo** y app **publicada** (con los
+  permisos básicos de correo y perfil no pide verificación). En *Clientes → Crear cliente*, tipo **Aplicación web**:
+  - Orígenes de JavaScript: `https://viaje-europa-2027-one.vercel.app` y `http://localhost:3000`.
+  - URI de redireccionamiento: `https://viaje-europa-2027-one.vercel.app/api/auth/callback/google` y
+    `http://localhost:3000/api/auth/callback/google`.
+  - El ID y el secreto van en `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Sin ellos el botón de Google no aparece.
+- Código por correo (plugin Email OTP): 6 números, vence en 10 minutos, 5 intentos por código. Sale desde una cuenta
+  de Gmail con una contraseña de aplicación (`GMAIL_USER` y `GMAIL_APP_PASSWORD`; se crea en
+  https://myaccount.google.com/apppasswords y requiere verificación en 2 pasos). Sin ellas no aparece esa opción.
+- En producción de Vercel la URL base del login es siempre `https://viaje-europa-2027-one.vercel.app` (la registrada
+  en Google). Desde alias de Vercel o previews el login no funciona; para un dominio propio define `BETTER_AUTH_URL` y
+  agrega su origen y su redirect en el cliente de Google.
 
 ### Google Maps Platform
 
@@ -128,8 +136,9 @@ Proyecto `viaje-europa-2027` (Hobby), funciones en `gru1` (São Paulo, junto a l
 | Variable | Valor |
 | --- | --- |
 | `DATABASE_URL` | Connection string *pooled* de Neon |
-| `NEON_AUTH_BASE_URL` | Auth URL del branch |
-| `NEON_AUTH_COOKIE_SECRET` | 32+ caracteres aleatorios (`openssl rand -base64 32`) |
+| `BETTER_AUTH_SECRET` | 32+ caracteres aleatorios (`openssl rand -base64 32`) para firmar las sesiones. Si no está, se usa `NEON_AUTH_COOKIE_SECRET` (ya existía) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cliente OAuth propio de Google (ver *Login*) |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Opcional: Gmail y contraseña de aplicación para mandar el código por correo |
 | `CRON_SECRET` | Aleatorio; Vercel lo manda como `Bearer` al cron |
 | `NEXT_PUBLIC_APP_URL` | `https://viaje-europa-2027-one.vercel.app` |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAP_ID`, `GOOGLE_MAPS_SERVER_KEY` | De Google Cloud (arriba) |

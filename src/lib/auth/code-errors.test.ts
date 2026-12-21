@@ -40,12 +40,12 @@ describe('authErrorInfo', () => {
 });
 
 describe('codeErrorMessage', () => {
-  it('traduce los errores de Neon Auth', () => {
+  it('traduce los errores del login', () => {
     expect(codeErrorMessage({ code: 'INVALID_OTP', status: 400 })).toMatch(/no es correcto/);
     expect(codeErrorMessage({ code: 'OTP_EXPIRED', status: 400 })).toMatch(/venció/);
     expect(codeErrorMessage({ code: 'TOO_MANY_ATTEMPTS', status: 403 })).toMatch(/Demasiados intentos/);
   });
-  it('avisa cuando se piden muchos códigos seguidos', () => {
+  it('avisa cuando hay muchos intentos seguidos', () => {
     expect(codeErrorMessage({ status: 429 })).toMatch(/Espera un minuto/);
   });
   it('tiene un mensaje por defecto', () => {

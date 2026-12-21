@@ -1,5 +1,6 @@
 import 'server-only';
 import { sql } from 'drizzle-orm';
+import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
 import { db } from '@/db';
@@ -17,7 +18,7 @@ export interface SessionUser {
 /** Usuario de la sesión actual (o null). Se memoiza por request. */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   try {
-    const { data } = await auth.getSession();
+    const data = await auth.api.getSession({ headers: await headers() });
     const u = data?.user;
     if (!u?.id) return null;
     const name = (u.name ?? '').trim() || (u.email ?? '').split('@')[0] || 'Viajero';
@@ -36,7 +37,7 @@ export async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
-/** Copia nombre, email y foto de Neon Auth a la tabla `users` (solo escribe si algo cambió). */
+/** Copia nombre, email y foto del login (auth_user) a la tabla `users` (solo escribe si algo cambió). */
 export const syncUser = cache(async (u: SessionUser): Promise<void> => {
   await db
     .insert(users)

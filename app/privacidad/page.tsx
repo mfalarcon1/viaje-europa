@@ -5,14 +5,14 @@ export const metadata = { title: 'Privacidad' };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Política de privacidad" updated="20-12-2026">
+    <LegalPage title="Política de privacidad" updated="21-12-2026">
       <p>Esta página explica qué datos guarda Europa 27, para qué y cómo puedes borrarlos.</p>
 
       <h2>Qué guardamos</h2>
       <ul>
         <li>
-          <strong>De tu cuenta de Google:</strong> nombre, email y la dirección de tu foto de perfil. No accedemos a tu Gmail, Drive
-          ni contactos.
+          <strong>De tu cuenta:</strong> nombre y email, y si entras con Google también la dirección de tu foto de perfil. No
+          accedemos a tu Gmail, Drive ni contactos.
         </li>
         <li>
           <strong>Lo que cargas en cada viaje:</strong> tu disponibilidad y notas, ciudad de origen y regreso, lugares, votos,
@@ -36,10 +36,11 @@ export default function PrivacyPage() {
 
       <h2>Proveedores</h2>
       <ul>
-        <li>Neon: base de datos e inicio de sesión (servidores en São Paulo, Brasil).</li>
+        <li>Neon: base de datos, incluidas las sesiones iniciadas (servidores en São Paulo, Brasil).</li>
         <li>Vercel: aloja la app y las fotos.</li>
         <li>
-          Google: inicio de sesión y mapas. Su uso se rige por la{' '}
+          Google: inicio de sesión con Google, el correo con tu código si entras por correo (sale desde Gmail) y los mapas. Su
+          uso se rige por la{' '}
           <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">
             Política de Privacidad de Google
           </a>{' '}

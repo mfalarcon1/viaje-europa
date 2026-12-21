@@ -20,3 +20,6 @@ coverage/
 .DS_Store
 Thumbs.db
 npm-debug.log*
+
+# correos de prueba del login (MAIL_DEV_OUTBOX)
+/.outbox

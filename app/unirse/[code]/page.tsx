@@ -6,6 +6,7 @@ import { AutoJoin } from '@/components/join/auto-join';
 import { LegalFooter, PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/misc';
+import { signInMethods } from '@/lib/auth/server';
 import { normalizeInviteCode } from '@/lib/invite';
 import { getMembership } from '@/lib/server/authz';
 import { getSessionUser } from '@/lib/server/session';
@@ -66,7 +67,7 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
                 <AutoJoin code={code} />
               ) : (
                 <>
-                  <SignInOptions next={`/unirse/${code}`} googleLabel="Entrar con Google" askName />
+                  <SignInOptions methods={signInMethods} next={`/unirse/${code}`} googleLabel="Entrar con Google" askName />
                   <p className="mt-4 text-xs text-muted-foreground">Después de entrar quedas dentro del viaje automáticamente.</p>
                 </>
               )}

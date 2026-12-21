@@ -18,7 +18,7 @@ function GoogleLogo() {
   );
 }
 
-/** Login con Google vía Neon Auth. `next` es la ruta a la que volver después. */
+/** Login con Google (Better Auth en la propia app). `next` es la ruta a la que volver después. */
 export function GoogleSignInButton({ next = '/', label = 'Continuar con Google' }: { next?: string; label?: string }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -30,7 +30,13 @@ export function GoogleSignInButton({ next = '/', label = 'Continuar con Google' 
       onClick={async () => {
         setBusy(true);
         try {
-          await authClient.signIn.social({ provider: 'google', callbackURL: `${window.location.origin}${next}` });
+          // Si Google falla o la persona cancela, Better Auth vuelve a la página de entrar con ?error=...
+          const { error } = await authClient.signIn.social({
+            provider: 'google',
+            callbackURL: next,
+            errorCallbackURL: `/auth/sign-in?next=${encodeURIComponent(next)}`,
+          });
+          if (error) throw error;
         } catch {
           toast.error('No se pudo iniciar sesión con Google. Intenta de nuevo.');
           setBusy(false);
@@ -43,18 +49,36 @@ export function GoogleSignInButton({ next = '/', label = 'Continuar con Google' 
   );
 }
 
-/**
- * Las dos formas de entrar: Google y un código por correo. El código es el respaldo para Safari en
- * iPhone, donde a veces el login con Google termina en "State integrity check failed".
- */
-export function SignInOptions({ next = '/', googleLabel, askName = false }: { next?: string; googleLabel?: string; askName?: boolean }) {
+/** Qué formas de entrar están configuradas en el servidor (ver `signInMethods` en lib/auth/server.ts). */
+export interface SignInMethods {
+  google: boolean;
+  emailCode: boolean;
+}
+
+/** Las formas de entrar: Google y, si hay cómo mandar correos, un código al correo. */
+export function SignInOptions({
+  methods,
+  next = '/',
+  googleLabel,
+  askName = false,
+}: {
+  methods: SignInMethods;
+  next?: string;
+  googleLabel?: string;
+  askName?: boolean;
+}) {
+  if (!methods.google && !methods.emailCode) {
+    return <p className="text-sm text-muted-foreground">El inicio de sesión no está disponible en este momento.</p>;
+  }
   return (
     <div className="space-y-3">
-      <GoogleSignInButton next={next} label={googleLabel} />
-      <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden>
-        <span className="h-px flex-1 bg-border" />o<span className="h-px flex-1 bg-border" />
-      </div>
-      <EmailCodeSignIn next={next} askName={askName} />
+      {methods.google ? <GoogleSignInButton next={next} label={googleLabel} /> : null}
+      {methods.google && methods.emailCode ? (
+        <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden>
+          <span className="h-px flex-1 bg-border" />o<span className="h-px flex-1 bg-border" />
+        </div>
+      ) : null}
+      {methods.emailCode ? <EmailCodeSignIn next={next} askName={askName} /> : null}
     </div>
   );
 }

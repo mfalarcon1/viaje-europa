@@ -12,9 +12,8 @@ const RESEND_SECONDS = 30;
 type Step = 'closed' | 'email' | 'code';
 
 /**
- * Entrar con un código que llega al correo (Email OTP de Neon Auth). Todo pasa por /api/auth, sin
- * saltar a Google ni a neon.tech, así que no le afecta el error de Safari en iPhone que corta el
- * login con Google ("State integrity check failed").
+ * Entrar con un código que llega al correo (plugin Email OTP de Better Auth). Es la opción para quien no
+ * quiere usar Google; el correo sale con el nombre «Europa 27» (ver lib/auth/mailer.ts).
  */
 export function EmailCodeSignIn({ next, askName = false }: { next: string; askName?: boolean }) {
   const ids = useId();
@@ -91,7 +90,7 @@ export function EmailCodeSignIn({ next, askName = false }: { next: string; askNa
           <Mail className="text-slate-600" />
           Entrar con código por correo
         </Button>
-        <p className="mt-2 text-xs text-muted-foreground">Si Google te da error (pasa a veces en iPhone), usa esta opción.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Si no quieres usar Google, te mandamos un código a tu correo.</p>
       </div>
     );
   }
@@ -148,7 +147,7 @@ export function EmailCodeSignIn({ next, askName = false }: { next: string; askNa
     <form onSubmit={signIn} className="space-y-3 text-left" noValidate>
       <p className="text-sm leading-relaxed">
         Te mandamos un código a <strong className="[overflow-wrap:anywhere]">{email}</strong>. Si no aparece en un minuto, revisa spam. Llega
-        desde “Neon Auth”.
+        de «Europa 27».
       </p>
       <Field label="Código" htmlFor={`${ids}-code`}>
         <Input

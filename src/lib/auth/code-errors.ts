@@ -1,4 +1,4 @@
-/** Largo del código que manda Neon Auth por correo. */
+/** Largo del código que llega por correo. */
 export const CODE_LENGTH = 6;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -15,8 +15,8 @@ export function cleanCode(raw: string): string {
 }
 
 /**
- * Código y estado HTTP de un error del cliente de Neon Auth. El SDK lanza un AuthApiError con su propio
- * código (p. ej. "validation_failed") y deja la respuesta original en `error` (p. ej. "INVALID_OTP").
+ * Código y estado HTTP de un error del cliente de auth. Better Auth devuelve `{ code, status }` (p. ej.
+ * "INVALID_OTP", 400); se acepta también la forma anidada `{ error: { code, status } }` de otros clientes.
  */
 export function authErrorInfo(e: unknown): { code?: string; status?: number } {
   if (!e || typeof e !== 'object') return {};
@@ -26,7 +26,7 @@ export function authErrorInfo(e: unknown): { code?: string; status?: number } {
   return { code, status };
 }
 
-/** Mensaje en español para los errores de Neon Auth al pedir o usar el código. */
+/** Mensaje en español para los errores al pedir o usar el código. */
 export function codeErrorMessage(error: { code?: string; status?: number } | null | undefined): string {
   switch (error?.code) {
     case 'INVALID_OTP':
@@ -38,6 +38,6 @@ export function codeErrorMessage(error: { code?: string; status?: number } | nul
     case 'INVALID_EMAIL':
       return 'Ese correo no parece válido.';
   }
-  if (error?.status === 429) return 'Pediste muchos códigos seguidos. Espera un minuto y vuelve a intentar.';
+  if (error?.status === 429) return 'Hiciste muchos intentos seguidos. Espera un minuto y vuelve a intentar.';
   return 'No pudimos completar este paso. Revisa tu conexión e intenta de nuevo.';
 }
