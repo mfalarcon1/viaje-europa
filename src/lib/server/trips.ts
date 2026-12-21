@@ -5,15 +5,19 @@ import { tripMembers, trips, users } from '@/db/schema';
 import { normalizeInviteCode } from '@/lib/invite';
 
 /**
- * La app es de un solo viaje: el de esta persona. Si por algún motivo estuviera en más de uno, se usa
- * el último al que se unió.
+ * La app es de un solo viaje: el de esta persona. Si estuviera en más de uno (por ejemplo, si quien
+ * organiza abre el link del viaje demo), gana el viaje que organiza y, si no organiza ninguno, el último
+ * al que se unió. Así quien organiza siempre vuelve a su viaje desde el inicio.
  */
 export async function getMyTripId(userId: string): Promise<string | null> {
   const rows = await db
     .select({ tripId: tripMembers.tripId })
     .from(tripMembers)
     .where(eq(tripMembers.userId, userId))
-    .orderBy(desc(tripMembers.joinedAt))
+    .orderBy(
+      sql`case when ${tripMembers.role} = 'organizer' then 0 else 1 end`,
+      desc(tripMembers.joinedAt),
+    )
     .limit(1);
   return rows[0]?.tripId ?? null;
 }
