@@ -1,7 +1,7 @@
 import { Users } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { GoogleSignInButton } from '@/components/auth/auth-buttons';
+import { SignInOptions } from '@/components/auth/auth-buttons';
 import { AutoJoin } from '@/components/join/auto-join';
 import { LegalFooter, PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,8 @@ import { findTripByInviteCode } from '@/lib/server/trips';
 export const metadata = { title: 'Invitación' };
 
 /**
- * El link que comparte quien organiza. Sin sesión: botón de Google que vuelve aquí. Con sesión: se une
+ * El link que comparte quien organiza. Sin sesión: entrar con Google o con código por correo (ambos vuelven
+ * aquí). Con sesión: se une
  * solo y entra al viaje (sin escribir el código ni apretar "Unirme").
  */
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
@@ -65,8 +66,8 @@ export default async function JoinPage({ params }: { params: Promise<{ code: str
                 <AutoJoin code={code} />
               ) : (
                 <>
-                  <GoogleSignInButton next={`/unirse/${code}`} label="Entrar con Google" />
-                  <p className="mt-3 text-xs text-muted-foreground">Después de entrar quedas dentro del viaje automáticamente.</p>
+                  <SignInOptions next={`/unirse/${code}`} googleLabel="Entrar con Google" askName />
+                  <p className="mt-4 text-xs text-muted-foreground">Después de entrar quedas dentro del viaje automáticamente.</p>
                 </>
               )}
             </div>

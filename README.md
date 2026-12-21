@@ -6,7 +6,8 @@ pueden las mismas fechas. Español de Chile, fechas `dd-mm-aaaa`, semanas de lun
 La app es de un solo viaje y una sola persona organiza (quien lo creó). El resto entra por el link de invitación:
 
 1. Quien organiza comparte `https://…/unirse/CODIGO` (pantalla **Grupo** → *Copiar link* o *Compartir*).
-2. El amigo toca **Entrar con Google** y queda dentro del viaje solo (no escribe códigos ni aprieta “Unirme”).
+2. El amigo toca **Entrar con Google** (o **Entrar con código por correo**) y queda dentro del viaje solo (no escribe
+   el código del viaje ni aprieta “Unirme”).
 3. Llega a **Inicio**, con sus tres tareas y su avance: **Tus fechas**, **Lugares** y **Tu wishlist**.
 
 Quien entra sin el link ve “Pídele el link a …”. Nadie más puede crear viajes ni volverse organizador.
@@ -89,6 +90,13 @@ Sin la CLI de Vercel: copia `.env.example` a `.env.local` y completa los valores
      (con los permisos básicos email/perfil no requiere verificación).
   4. Neon Console → proyecto → *Settings → Auth → OAuth providers*: quita Google (claves compartidas) y vuelve a
      agregarlo con tu Client ID y Client Secret (o `neon neon-auth oauth-provider update --provider-id google ...`).
+- Código por correo (Email OTP de Neon Auth): necesita *Settings → Auth → Email and password* activado (con
+  *Require email verification* para que una cuenta con contraseña sin verificar no pueda entrar). Todo pasa por el proxy
+  `/api/auth`, sin salir a Google ni a neon.tech. Es el respaldo para Safari 26 en iPhone/Mac: ahí el login con Google
+  puede terminar en `{"message":"State integrity check failed"}` en neon.tech, porque Safari pierde la cookie
+  particionada que Neon deja al empezar después de varios saltos entre sitios
+  ([WebKit 306194](https://bugs.webkit.org/show_bug.cgi?id=306194)). El correo sale de “Neon Auth” (remitente
+  compartido de Neon); para mandarlo con tu dominio configura SMTP propio en Neon.
 - *Trusted domains* de Neon Auth: solo `https://viaje-europa-2027-one.vercel.app` y `localhost`. Desde otro dominio
   (alias de Vercel, previews) el login falla con “Invalid callbackURL”; si usas un dominio propio, agrégalo.
 

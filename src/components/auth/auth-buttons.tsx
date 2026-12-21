@@ -3,6 +3,7 @@
 import { LogOut } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { EmailCodeSignIn } from '@/components/auth/email-code-sign-in';
 import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth/client';
 
@@ -39,6 +40,22 @@ export function GoogleSignInButton({ next = '/', label = 'Continuar con Google' 
       {!busy ? <GoogleLogo /> : null}
       {label}
     </Button>
+  );
+}
+
+/**
+ * Las dos formas de entrar: Google y un código por correo. El código es el respaldo para Safari en
+ * iPhone, donde a veces el login con Google termina en "State integrity check failed".
+ */
+export function SignInOptions({ next = '/', googleLabel, askName = false }: { next?: string; googleLabel?: string; askName?: boolean }) {
+  return (
+    <div className="space-y-3">
+      <GoogleSignInButton next={next} label={googleLabel} />
+      <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden>
+        <span className="h-px flex-1 bg-border" />o<span className="h-px flex-1 bg-border" />
+      </div>
+      <EmailCodeSignIn next={next} askName={askName} />
+    </div>
   );
 }
 
